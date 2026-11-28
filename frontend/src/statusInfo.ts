@@ -92,10 +92,11 @@ export function verificationRows(expected: string[] = [], missed: string[] = [])
 // A friendly name for a conversation, from what was said ("Fever conversation", "General conversation").
 const TOPICS: [RegExp, string][] = [
   [/chest pain|breath/i, "Chest pain (urgent)"],
-  [/insulin|diabet|sugar/i, "Diabetes / insulin"],
+  [/insulin|diabet|sugar/i, "Diabetes follow-up"],
+  [/blood pressure|\bbp\b|hypertension/i, "Blood pressure check"],
   [/fever|temperature/i, "Fever"],
   [/cough|cold|sore throat/i, "Cough & cold"],
-  [/stomach|loose motion|diarr|vomit/i, "Stomach problem"],
+  [/stomach|loose motion|diarr|vomit/i, "Stomach pain"],
   [/headache|head/i, "Headache"],
   [/pain/i, "Pain"],
 ];
@@ -106,6 +107,6 @@ export function isMedical(c: Consultation): boolean {
 export function conversationName(c: Consultation): string {
   const text = [...c.symptoms, ...c.turns.filter((t) => t.speaker !== "system").map((t) => (t.speaker === "patient" ? t.translation : t.original))].join(" ");
   const topic = TOPICS.find(([re]) => re.test(text));
-  if (topic) return `${topic[1]} consultation`;
-  return isMedical(c) ? "Health consultation" : "General conversation";
+  if (topic) return topic[1].endsWith("check") || topic[1].endsWith("follow-up") ? topic[1] : `${topic[1]} consultation`;
+  return isMedical(c) ? "Health consultation" : "General discussion";
 }

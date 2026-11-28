@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { hasKey } from "../mockAI";
 import { clearCurrent, getCurrent, newConsultation, setCurrent, upsertConsultation } from "../storage";
 import { LANGUAGES, findLanguage } from "../languages";
 import { liveTranslationSupported, warmUpConsultation } from "../translator";
-import { warmUpDetector } from "../detector";
+import { detectLanguage, warmUpDetector } from "../detector";
 import { canListen, speakText, startListening, stopSpeaking } from "../speech";
 import { GREETING, SAYS, cleanName, prompt } from "../prompts";
 import DemoBanner from "../components/DemoBanner";
@@ -33,7 +33,76 @@ export default function Home() {
   const [userName, setUserName] = useState("");
   const [doctorName, setDoctorName] = useState("Dr. Demo");
 
-  const speechCode = findLanguage(lang).speech;
+  // ---------- Voice-first start ----------
+  // Greets in every language, then listens. Browsers block sound until the first touch on a new site,
+  // so if that happens a full-screen "Tap anywhere to start" appears and the same greeting runs on that tap.
+  const [needTap, setNeedTap] = useState(false);
+  const [listeningHello, setListeningHello] = useState(false);
+  const greeted = useRef(false);
+
+  function greetAndListen() {
+    if (greeted.current) return;
+    greeted.current = true;
+    setNeedTap(false);
+    warmUpDetector();
+    const order = ["en", "hi", "kn", "ta", "te", "mr", "bn", "ml", "gu", "pa", "or"];
+    let blocked = false;
+    order.forEach((code, i) => {
+      const last = i === order.length - 1;
+      const text = last ? `${GREETING[code]}. Please speak in any language.` : GREETING[code];
+      const u = new SpeechSynthesisUtterance(code === "en" ? "Hello! Welcome to VANISETU." : text);
+      u.lang = findLanguage(code).speech;
+      u.rate = 0.9;
+      u.onerror = (e) => {
+        if ((e as SpeechSynthesisErrorEvent).error === "not-allowed" && !blocked) {
+          blocked = true;
+          greeted.current = false;
+          setNeedTap(true);
+        }
+      };
+      if (last) u.onend = () => listenForLanguage();
+      window.speechSynthesis.speak(u);
+    });
+  }
+
+  // Listens to the first words (Hindi/English listener; other languages pick up from the letters),
+  // detects the language and moves on. If unsure, the greeting buttons stay as a one-tap fallback.
+  function listenForLanguage() {
+    if (!canListen()) return;
+    setListeningHello(true);
+    startListening("hi-IN", 15000).result
+      .then(async (heard) => {
+        setListeningHello(false);
+        if (SAYS.previous.test(heard)) return navigate("/history");
+        const found = await detectLanguage(heard);
+        const code = found.code && found.code !== "unsupported" ? found.code : "hi";
+        chooseLanguage(code);
+        const n = cleanName(heard.replace(/^(hello|hi|namaste|नमस्ते|नमस्कार)[,!.\s]*/i, ""));
+        if (n && heard.split(/\s+/).length <= 5 && !SAYS.yes.test(heard)) setName(n);
+      })
+      .catch(() => {
+        setListeningHello(false);
+        setHint("I didn't hear you. Tap your language below, or tap 🎤 and speak.");
+      });
+  }
+
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    // Try to start by voice straight away; if the browser blocks it, show the tap screen.
+    const t = setTimeout(() => {
+      greetAndListen();
+      setTimeout(() => {
+        if (!window.speechSynthesis.speaking && !listeningHelloRef.current && greeted.current && step === "hello") {
+          window.speechSynthesis.cancel();
+          greeted.current = false;
+          setNeedTap(true);
+        }
+      }, 1500);
+    }, 300);
+    return () => { clearTimeout(t); stopSpeaking(); };
+  }, []);
+  const listeningHelloRef = useRef(false);
+  listeningHelloRef.current = listeningHello;
 
   // Speaks a question in the chosen language, then listens once for the answer.
   async function ask(key: Parameters<typeof prompt>[0], code: string, onAnswer: (heard: string) => void) {
@@ -41,7 +110,7 @@ export default function Home() {
     stopSpeaking();
     speakText(p.text, findLanguage(p.lang).speech, () => {
       if (!canListen()) return;
-      startListening(findLanguage(code).speech, 8000).result.then(onAnswer).catch(() => setHint("I didn't hear you. You can also tap or type."));
+      startListening(findLanguage(code).speech, 15000).result.then(onAnswer).catch(() => setHint("I didn't hear you. You can also tap or type."));
     });
   }
 
@@ -57,7 +126,7 @@ export default function Home() {
       const q = await prompt("name", code);
       speakText(`${GREETING[code] ?? "Hello"}! ${welcome.lang === code ? welcome.text : ""} ${q.text}`, findLanguage(q.lang).speech, () => {
         if (!canListen()) return;
-        startListening(findLanguage(code).speech, 8000).result.then((heard) => gotName(heard, code)).catch(() => setHint("I didn't hear you. You can type your name."));
+        startListening(findLanguage(code).speech, 15000).result.then((heard) => gotName(heard, code)).catch(() => setHint("I didn't hear you. You can type your name."));
       });
     })();
   }
@@ -117,13 +186,17 @@ export default function Home() {
     <div className="min-h-screen bg-white flex items-center justify-center p-6">
       <div className="w-full max-w-[420px] flex flex-col items-center gap-5 text-center">
         <DemoBanner />
-
-        {hasDraft && draft && (
-          <div className="w-full rounded-2xl border-2 border-teal-600 bg-teal-50 p-4 text-left">
-            <p className="font-semibold text-teal-900">Unfinished conversation{draft.patientName ? ` with ${draft.patientName}` : ""}</p>
-            <p className="text-sm text-teal-900">Started {draft.time} · saved automatically</p>
-            <button onClick={() => navigate("/consult")} className={`${big} mt-3 bg-teal-600 text-white`}>Continue conversation</button>
-          </div>
+        {needTap && (
+          <button
+            onClick={greetAndListen}
+            className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-teal-700/95 p-6 text-white"
+            aria-label="Tap anywhere to start"
+          >
+            <span className="text-5xl">👋</span>
+            <span className="text-3xl font-bold">Tap anywhere to start</span>
+            <span className="text-xl">कहीं भी टैप करें · ಎಲ್ಲಿಯಾದರೂ ಟ್ಯಾಪ್ ಮಾಡಿ · எங்காவது தட்டவும் · ఎక్కడైనా నొక్కండి</span>
+            <span className="text-sm opacity-90">Your browser needs one touch before VANISETU can speak and listen.</span>
+          </button>
         )}
 
         {step === "hello" && (
@@ -133,7 +206,15 @@ export default function Home() {
               <h1 className="mt-1 text-2xl font-bold text-blue-900">Welcome to VANISETU</h1>
               <p className="mt-2 text-slate-700">I can help people speaking different languages communicate.</p>
             </div>
-            <p className="text-lg font-semibold text-slate-800">Tap your language to begin</p>
+            <p className="text-lg font-semibold text-slate-800">🎤 Speak in any supported language to begin</p>
+            {listeningHello ? (
+              <p className="w-full rounded-2xl bg-teal-50 p-3 text-lg font-semibold text-teal-800" aria-live="polite">Listening… say hello in your language</p>
+            ) : (
+              canListen() && (
+                <button onClick={() => { stopSpeaking(); listenForLanguage(); }} className="min-h-[64px] w-full rounded-2xl bg-teal-600 text-xl font-bold text-white">🎤 Tap and speak</button>
+              )
+            )}
+            <p className="text-sm text-slate-600">Or tap your language:</p>
             <div className="grid w-full grid-cols-2 gap-2">
               {LANGUAGES.map((l) => (
                 <button key={l.code} onClick={() => chooseLanguage(l.code)} className="min-h-[64px] rounded-2xl border-2 border-teal-600 bg-white px-2 text-teal-800">
@@ -142,7 +223,7 @@ export default function Home() {
                 </button>
               ))}
             </div>
-            <p className="text-xs text-slate-500">After you tap, VANISETU speaks to you and listens. Browsers need one tap before they can use the microphone.</p>
+            <p className="text-xs text-slate-500">To see earlier conversations, say “previous conversations” or open My Conversations.</p>
           </>
         )}
 

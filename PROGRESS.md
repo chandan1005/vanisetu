@@ -110,5 +110,16 @@ Voice consultation prototype: patient and doctor speak different languages; conf
 - [x] Notice when no voice for a language is installed on the device
 - [x] README rewritten; AI_HANDOFF.md updated (kept out of GitHub via .gitignore)
 
+## Voice-first UX pass (29 Nov, evening)
+- [x] Home no longer shows an unfinished conversation (only via My Conversations / voice)
+- [x] Startup greets aloud in all languages and listens automatically; "Tap anywhere to start" only when the browser blocks sound
+- [x] Language detected from the first words; then name → doctor? → start/previous
+- [x] Listening: waits up to 20 s, keeps going through pauses (restarts Chrome's early stops), "Still listening…" hint, ends after 8 s silence
+- [x] Sample consultation written in Hindi/Kannada/Telugu/Tamil (offline); others translated; never English by mistake; ends on Summary automatically
+- [x] My Conversations: in-app "Delete permanently?" confirmation; "Share summary (coming soon)"; voice search opens a single match
+- [x] Save before close (pagehide / tab hidden / end / idle); close prompt "I have not heard anyone for a while…"
+- [x] Replay in original languages (summary + instructions in user's language; full conversation line by line)
+- [x] Slower speech rate for elderly listeners; more conversation names (Diabetes follow-up, Blood pressure check, Stomach pain…)
+
 ## Last session
 Added language picker, live on-device translation, live safety check and live teach-back, Wispr Flow docs. Scripted and live flows tested end to end.

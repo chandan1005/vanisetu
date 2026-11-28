@@ -1,8 +1,11 @@
 # How VANISETU works – every flow
 
-## Flow 0 – Voice welcome (new)
-1. App opens: "Hello 👋 Welcome to VANISETU" + greeting buttons in 11 languages. Browsers need one tap before using the mic, so the user taps the greeting they understand.
-2. VANISETU speaks in that language and asks: (1) "What is your name?" (2) "Are you the doctor?" (3) "Shall we start a new conversation, or see your previous conversations?" Each can be answered by voice or tap.
+## Flow 0 – Voice welcome
+1. App opens and **greets aloud in all 11 languages** ("Hello… नमस्ते… ನಮಸ್ಕಾರ… வணக்கம்…"), then says "Please speak in any language" and **starts listening (15 s)** – no tap needed.
+   - If the browser blocks sound on a first visit, a full-screen **"Tap anywhere to start"** appears (in 5 scripts); one tap runs the same greeting.
+2. From the first words VANISETU detects the language (Hindi/English listener; other scripts recognised from letters) and continues in it: (1) "What is your name?" (2) "Are you the doctor?" (3) "Shall we start a new conversation, or see your previous conversations?" Voice or tap.
+   - If it guessed wrong, the greeting buttons and "Choose another language" are one tap away.
+   - Saying "previous conversations" opens My Conversations. Home never shows an old conversation by itself.
 3. "Start" opens the conversation with the name and language; "previous" opens My Conversations.
 4. Manual set-up (doctor/judges) is still under "Set up manually": user name, user language (auto by default), healthcare professional name and language.
 
@@ -29,7 +32,7 @@ The demo lines themselves are fixed: a Hindi patient sentence and an English doc
 ## Flow 3 – Speaking naturally (real users)
 The doctor holds the phone; the patient only speaks.
 1. The big card says **🎤 Speak in Hindi** – *"Ravi, tell the doctor how you are feeling. VANISETU will translate automatically."* Tap **Tap to speak**.
-2. VANISETU **waits for the person to start**, shows their words live while they talk, and finishes after about 2½ seconds of silence (or **■ Done speaking**).
+2. VANISETU **waits up to 20 seconds** for the person to start ("I am listening. Please speak." after 10 s), keeps listening through pauses, shows "Still listening…" after 4 s of silence and finishes after 8 s of silence (or **■ Done speaking**).
 3. It shows **"Ravi said: …"** and **asks aloud in their language**: *"क्या मैं इसका अनुवाद करूँ? या आप कुछ और कहना चाहते हैं?"* The person can answer by voice ("haan" → translate, "aur/nahi" → keep talking) or tap **✓ Translate**, **+ Say more** or **↺ Say again**.
 4. The translation appears for the other person and is **read aloud in their language**, in a voice that matches the speaker (male/female estimated from voice pitch).
 5. The card then invites the other person: **"🎤 Speak in English – Dr. Demo, give your reply. VANISETU will translate it into Hindi."** No "switch" buttons: if VANISETU guessed the wrong person, tap **"This was Dr. Demo, not Ravi"** on the confirmation card.
@@ -86,3 +89,12 @@ On the first visit, **My Consultations** shows six fictional sample consultation
 - **Is this real AI?** Demo lines are scripted; real speech uses Chrome's on-device translation. The product's value is the safety layer around translation: confirm before translate, then teach-back.
 - **Where is Wispr Flow used?** We built by dictating with Wispr Flow, and the doctor dictates instructions with Wispr Flow into VANISETU, which triggers the safety check.
 - **Why no backend?** Round 2 must start with no keys and be reliable in a live demo. Backend and database are next.
+
+## Sample consultation (~2 minutes)
+"▶ Play sample consultation" plays a complete fever consultation with no more taps: greeting → symptoms → temperature → other symptoms → other medicines → instructions (doctor confirmed) → advice → teach-back (verified) → thanks → **Summary opens automatically** (saved). Lines are written in Hindi, Kannada, Telugu and Tamil (work offline); other languages use on-device translation. If a language isn't ready, it says so – it never plays English instead.
+
+## Replay
+Details → "▶ Summary" and "▶ Instructions" are read in the user's language; "▶ Replay full conversation" reads every line in the language it was spoken.
+
+## Closing a session
+Say "end", tap "End conversation", or stay silent: after 60 s "I have not heard anyone for a while. Should I save and close this conversation?" (Continue / Close conversation); after 2 min it saves and ends. Closing the tab or locking the phone also saves to My Conversations.

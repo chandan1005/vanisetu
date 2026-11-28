@@ -2,7 +2,11 @@
 
 | ID | Area | Steps | Expected result | Pass/Fail |
 |---|---|---|---|---|
-| V01 | Welcome | Open app → tap "नमस्ते" | Spoken greeting + "आपका नाम क्या है?" | |
+| V00 | Welcome | Open app (Chrome, sound on) | Greets in all languages, then listens without a tap; if blocked → "Tap anywhere to start" | |
+| V01 | Welcome | Say "नमस्ते" | Continues in Hindi: "आपका नाम क्या है?" | |
+| V08 | Sample | Choose Kannada user → Play sample | Kannada lines (offline), ends on Summary automatically | |
+| V09 | History | Delete | "Delete permanently?" Yes/No | |
+| V10 | Replay | Details → Replay full conversation | Each line in its original language | |
 | V02 | Welcome | Say "mera naam Chandan hai", then "nahi", then "start" | Conversation opens with Chandan · Hindi | |
 | V03 | Sample | Play sample consultation | ~2 min conversation in chosen languages, read aloud | |
 | V04 | Command | Say or type "end" | Summary opens, "Saved automatically", summary in user language | |

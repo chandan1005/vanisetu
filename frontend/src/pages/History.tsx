@@ -58,11 +58,15 @@ export default function History() {
     }
   }
 
+  // Delete asks first, in the app (conversations are valuable).
+  const [toDelete, setToDelete] = useState<Consultation | null>(null);
   function remove(c: Consultation) {
-    if (window.confirm(`Delete “${conversationName(c)}”${c.patientName ? ` with ${c.patientName}` : ""}?`)) {
-      deleteConsultation(c.id);
-      setItems(listConsultations());
-    }
+    setToDelete(c);
+  }
+  function confirmDelete() {
+    if (toDelete) deleteConsultation(toDelete.id);
+    setToDelete(null);
+    setItems(listConsultations());
   }
 
   // Reopens a saved conversation; the one currently open (if any) is saved first.
@@ -75,7 +79,8 @@ export default function History() {
 
   // Ask by voice: "yesterday's fever conversation" (any language; translated to English to search).
   function askByVoice() {
-    startListening("hi-IN", 8000).result
+    setToast("Listening… say for example “yesterday fever” or “Chandan”.");
+    startListening("hi-IN", 15000).result
       .then(async (heard) => {
         const code = detectByScript(heard);
         let english = heard;
@@ -83,6 +88,9 @@ export default function History() {
           try { english = await translateText(heard, code, "en"); } catch { /* use as heard */ }
         }
         setQuery(english);
+        setToast("");
+        const found = listConsultations().filter((c) => matches(c, english));
+        if (found.length === 1) navigate(`/history/${found[0].id}`);
       })
       .catch(() => setToast("I didn't hear you. You can type instead."));
   }
@@ -134,12 +142,23 @@ export default function History() {
                   <Link to={`/history/${c.id}`} className="flex items-center justify-center min-h-[48px] rounded-2xl bg-teal-600 text-white font-semibold">View</Link>
                   <button onClick={() => resume(c)} className="min-h-[48px] rounded-2xl border-2 border-teal-600 text-teal-700 font-semibold">Continue</button>
                   <button onClick={() => remove(c)} className="min-h-[48px] rounded-2xl border-2 border-red-300 text-red-700 font-semibold">Delete</button>
-                  <button disabled title="Coming soon" className="min-h-[48px] rounded-2xl border-2 border-slate-200 text-slate-400 font-semibold">Share · soon</button>
+                  <button disabled title="Coming soon" className="min-h-[48px] rounded-2xl border-2 border-slate-200 text-slate-400 text-sm font-semibold">Share summary (coming soon)</button>
                 </div>
               </li>
             );
           })}
         </ul>
+      )}
+
+      {toDelete && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-[360px] rounded-2xl bg-white p-6 flex flex-col gap-3">
+            <h2 className="text-xl font-bold text-red-700">Delete permanently?</h2>
+            <p className="text-slate-700">“{conversationName(toDelete)}”{toDelete.patientName ? ` with ${toDelete.patientName}` : ""} will be removed from this device. This cannot be undone.</p>
+            <button onClick={confirmDelete} className="min-h-[52px] rounded-2xl bg-red-600 text-white text-lg font-semibold">Yes, delete</button>
+            <button onClick={() => setToDelete(null)} className="min-h-[52px] rounded-2xl border-2 border-slate-400 text-slate-700 text-lg font-semibold">No, keep it</button>
+          </div>
+        </div>
       )}
 
       <details className="rounded-2xl border border-slate-200 p-3 text-sm text-slate-600">

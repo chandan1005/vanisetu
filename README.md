@@ -8,8 +8,8 @@ VANISETU is a voice-first conversation assistant for people who don't share a la
 
 ## What it does
 
-1. **Greets you by voice.** Tap your language ("नमस्ते", "ನಮಸ್ಕಾರ", "வணக்கம்"…). VANISETU speaks and asks three things: your name, whether you are the doctor, and whether to start a new conversation or open previous ones.
-2. **Listens naturally.** It waits for you to speak, shows your words live, and when you stop it asks in your language: *"Shall I translate this, or is there anything more?"* Answer by voice or tap.
+1. **Greets you by voice.** On opening, VANISETU says hello in all 11 languages and listens – speak in your language and it continues in it (one "Tap anywhere to start" is needed if the browser blocks sound). It asks three things: your name, whether you are the doctor, and whether to start a new conversation or open previous ones.
+2. **Listens patiently.** It waits up to 20 seconds, keeps listening through pauses, shows your words live, and when you stop it asks in your language: *"Shall I translate this, or is there anything more?"* Answer by voice or tap.
 3. **Detects who spoke and which language.** The doctor's language = doctor; the user's language = user; a new language is picked up automatically. Unsupported languages get a spoken list of supported ones.
 4. **Translates both ways, aloud** – the user's words for the doctor and the doctor's reply for the user – in a voice that matches the speaker (male/female, estimated from pitch).
 5. **Checks risky instructions with the doctor.** Doses, how often, food timing, duration and warnings must be confirmed before translating ("Doctor confirmed: 1 tablet, 2 times a day, after food"). The translation is checked back into English so numbers can't change silently. Prescription shorthand (OD, BD, TDS) is spelled out.
@@ -17,7 +17,8 @@ VANISETU is a voice-first conversation assistant for people who don't share a la
 7. **Flags urgent words** (chest pain, breathing difficulty, stroke signs…) for the doctor. It flags; it never diagnoses.
 8. **Saves everything automatically.** Close the app or switch off the phone – the conversation is safe. Say **"end"** (or stay silent for 2 minutes) and it saves and closes the session. The summary is shown and read **in the user's language**.
 9. **My Conversations.** Each conversation gets a name ("Fever consultation · Chandan", "General conversation"), with **View, Continue, Delete** and **Share (coming soon)**. Find one by typing or saying "yesterday fever".
-10. **Sample consultation (2 minutes).** A realistic fever consultation – greeting, symptoms, questions, instructions, teach-back – played in whichever languages are chosen.
+10. **Sample consultation (2 minutes).** A complete fever consultation – greeting, symptoms, questions, instructions, teach-back, summary – in the chosen languages (Hindi, Kannada, Telugu, Tamil built in and offline).
+11. **Replay in the original language** – summaries in the user's language, full conversations line by line in the language each person spoke.
 
 ## Run it (no keys needed)
 

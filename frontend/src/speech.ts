@@ -24,7 +24,7 @@ export function speakText(text: string, lang = "en-IN", onEnd?: () => void, gend
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = lang;
-  utterance.rate = 0.9;
+  utterance.rate = 0.85; // a little slower for elderly listeners
   const voice = pickVoice(lang, gender);
   if (voice) utterance.voice = voice;
   const nameMatches = voice && (gender === "female" ? FEMALE_NAMES.test(voice.name) && !MALE_NAMES.test(voice.name) : MALE_NAMES.test(voice.name));
@@ -135,29 +135,44 @@ async function startPitchTracker(): Promise<PitchTracker | null> {
 export type Capture = { text: string; gender: Gender };
 export type CaptureSession = { result: Promise<Capture>; stop: () => void };
 
-// Waits for the person to start talking, keeps listening while they talk, and finishes
-// after a short silence (or when stop() is called). Shows words live through onWords.
+// Patient listening for real people (elderly, nervous, thinking before speaking):
+// - waits up to 20 s for the first word (hint after 10 s),
+// - keeps listening while they talk, even through short pauses (Chrome's own early stops are restarted),
+// - after 4 s of silence shows "Still listening…", and finishes after 8 s of silence or when stop() is called.
 export function captureSpeech(
   lang: string,
   onWords: (text: string) => void,
-  { silenceMs = 2500, noSpeechMs = 15000, maxMs = 60000 } = {}
+  { onHint = (_hint: string) => undefined as void, silenceMs = 8000, noSpeechMs = 20000, maxMs = 90000 } = {}
 ): CaptureSession {
   const Recognition = recognitionClass();
   if (!Recognition) return { result: Promise.reject(new Error("Speech recognition is not available.")), stop: () => undefined };
-  const rec = new Recognition();
-  rec.lang = lang;
-  rec.continuous = true;
-  rec.interimResults = true;
 
   let finalText = "";
   let interim = "";
   let heard = false;
-  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
-  const noSpeechTimer = setTimeout(() => { if (!heard) rec.stop(); }, noSpeechMs);
-  const maxTimer = setTimeout(() => rec.stop(), maxMs);
+  let stopped = false;
+  let lastWords = Date.now();
+  const started = Date.now();
+  let rec: any = null;
   const pitchPromise = startPitchTracker();
+  let resolveFn: (c: Capture) => void = () => undefined;
+  let rejectFn: (e: Error) => void = () => undefined;
+  const result = new Promise<Capture>((resolve, reject) => { resolveFn = resolve; rejectFn = reject; });
 
-  const result = new Promise<Capture>((resolve, reject) => {
+  async function finish() {
+    clearInterval(watch);
+    const tracker = await pitchPromise;
+    const gender = tracker ? tracker.stop() : "unknown";
+    const text = `${finalText} ${interim}`.trim();
+    if (text) resolveFn({ text, gender });
+    else rejectFn(new Error("no-speech"));
+  }
+
+  function begin() {
+    rec = new Recognition();
+    rec.lang = lang;
+    rec.continuous = true;
+    rec.interimResults = true;
     rec.onresult = (e: any) => {
       interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -168,28 +183,50 @@ export function captureSpeech(
       const full = `${finalText} ${interim}`.trim();
       if (full) {
         heard = true;
+        lastWords = Date.now();
+        onHint("");
         onWords(full);
-        if (silenceTimer) clearTimeout(silenceTimer);
-        silenceTimer = setTimeout(() => rec.stop(), silenceMs);
       }
     };
     rec.onerror = (e: any) => {
-      if (e.error === "no-speech" || e.error === "aborted") return; // handled in onend
-      clearTimeout(noSpeechTimer); clearTimeout(maxTimer);
-      reject(new Error(e.error || "listening failed"));
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        stopped = true;
+        clearInterval(watch);
+        rejectFn(new Error("microphone not allowed"));
+      }
+      // "no-speech" / "aborted" / network blips: onend decides whether to restart.
     };
-    rec.onend = async () => {
-      clearTimeout(noSpeechTimer); clearTimeout(maxTimer);
-      if (silenceTimer) clearTimeout(silenceTimer);
-      const tracker = await pitchPromise;
-      const gender = tracker ? tracker.stop() : "unknown";
-      const text = `${finalText} ${interim}`.trim();
-      if (text) resolve({ text, gender });
-      else reject(new Error("no-speech"));
+    rec.onend = () => {
+      if (interim) { finalText += (finalText ? " " : "") + interim.trim(); interim = ""; }
+      if (stopped) void finish();
+      else {
+        try { begin(); } catch { stopped = true; void finish(); } // Chrome stopped early: keep listening
+      }
     };
-  });
-  rec.start();
-  return { result, stop: () => rec.stop() };
+    rec.start();
+  }
+
+  const watch = setInterval(() => {
+    const now = Date.now();
+    if (now - started > maxMs) return stop();
+    if (!heard) {
+      if (now - started > noSpeechMs) return stop();
+      if (now - started > 10000) onHint("I am listening. Please speak.");
+    } else {
+      const quiet = now - lastWords;
+      if (quiet > silenceMs) return stop();
+      if (quiet > 4000) onHint("Still listening… say more, or I will continue in a moment.");
+    }
+  }, 500);
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    try { rec?.stop(); } catch { void finish(); }
+  }
+
+  begin();
+  return { result, stop };
 }
 
 // Kept for older callers.
