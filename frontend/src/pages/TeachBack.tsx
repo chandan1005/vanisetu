@@ -76,7 +76,7 @@ export default function TeachBack() {
     if (isOnlyYes(said) || isOnlyYes(english)) {
       status = "Mismatch";
       gaps = useFacts ? keyFacts : [current!.expectedUnderstanding];
-      setNote("The patient only said “yes”. Ask them to say the instructions in their own words.");
+      setNote("They only said “yes”. Ask them to say the instructions in their own words.");
     } else if (useFacts) {
       const check = compareFacts(expectedFacts, extractFacts(english));
       status = check.status;
@@ -123,12 +123,12 @@ export default function TeachBack() {
   const canAnswer = asked && (result === null || (result === "Mismatch" && explained));
 
   return (
-    <PageShell title="Verify Patient Understanding" back="/consult" backLabel="Back to Consultation" step={2}>
+    <PageShell title="Verify Understanding" back="/consult" backLabel="Back to Consultation" step={2}>
       <div className="rounded-2xl bg-blue-50 p-4">
         <p className="text-sm text-slate-600">Doctor's instruction (in {patient.name})</p>
         <p className="text-lg font-semibold text-blue-900">{instruction}</p>
         <button onClick={() => speakText(instruction, patient.speech, undefined, current.doctorGender ?? "unknown")} className="mt-2 min-h-[44px] rounded-2xl bg-white border-2 border-blue-700 px-4 font-semibold text-blue-800">
-          🔊 Play instruction to the patient
+          🔊 Play the instruction aloud
         </button>
       </div>
 
@@ -140,13 +140,13 @@ export default function TeachBack() {
           }}
           className="min-h-[56px] w-full rounded-2xl bg-teal-600 text-white text-lg font-semibold hover:bg-teal-700"
         >
-          Ask patient to repeat
+          Ask them to repeat
         </button>
       )}
 
       {canAnswer && (
         <div className="flex flex-col gap-2">
-          <p className="text-slate-700">Patient's answer</p>
+          <p className="text-slate-700">Their answer</p>
           {canListen() && (
             <button
               onClick={repeatWithMic}
@@ -159,8 +159,8 @@ export default function TeachBack() {
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             className="min-h-[48px] rounded-2xl border-2 border-slate-300 px-3"
-            placeholder="Type or dictate the patient's answer"
-            aria-label="Patient's answer"
+            placeholder="Type or dictate their answer"
+            aria-label="Their answer"
           />
           <button
             onClick={() => {

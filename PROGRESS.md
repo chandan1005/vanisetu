@@ -97,5 +97,18 @@ Voice consultation prototype: patient and doctor speak different languages; conf
 - [x] Wording: "🎤 Speak in Hindi", "Verify Patient Understanding", "Try a sample consultation", "Understanding verified / Clarification needed / Patient did not understand", instruction verification checklist (Dose / How often / Food timing / Duration)
 - [x] Supported languages listed on Home; sample consultations show patient names
 
+## Voice-first evolution (29 Nov)
+- [x] Voice welcome: tap a greeting in your language → spoken questions: name → "Are you the doctor?" → start or previous conversations
+- [x] "Patient" shown as "User" in the interface; "Healthcare professional" in manual set-up; user language "Detect automatically" in manual set-up
+- [x] 2-minute sample consultation (17 lines) played in the chosen languages, saved like a real one
+- [x] Voice commands: "end/stop/finish" ends and saves; "share" → "coming soon"
+- [x] Idle 60 s → "Are you still talking?"; 120 s → saved, session ended
+- [x] Summary in the user's language + "read aloud" + closing line (saved; ask for full conversation; say stop)
+- [x] My Conversations: auto names (Fever consultation, General conversation…), non-medical label, search by text or voice ("yesterday fever"), View / Continue / Delete / Share (soon)
+- [x] Unsupported scripts (Urdu, Chinese…) → spoken list of supported languages
+- [x] "Safety check" renamed "Quick check with the doctor"; teach-back kept ("Verify Understanding")
+- [x] Notice when no voice for a language is installed on the device
+- [x] README rewritten; AI_HANDOFF.md updated (kept out of GitHub via .gitignore)
+
 ## Last session
 Added language picker, live on-device translation, live safety check and live teach-back, Wispr Flow docs. Scripted and live flows tested end to end.

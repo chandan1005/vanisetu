@@ -5,12 +5,12 @@ import type { Consultation } from "./types";
 export const STATUS_INFO: Record<Consultation["status"], { label: string; help: string; badge: string }> = {
   Verified: {
     label: "✅ Understanding verified",
-    help: "The patient repeated the instructions correctly.",
+    help: "The user repeated the instructions correctly.",
     badge: "bg-green-100 text-green-800",
   },
   Mismatch: {
-    label: "❌ Patient did not understand",
-    help: "The patient's last answer did not match the instructions. Explain again and check understanding before the patient leaves.",
+    label: "❌ Not understood yet",
+    help: "The user's last answer did not match the instructions. Explain again and check understanding before they leave.",
     badge: "bg-orange-100 text-orange-800",
   },
   "Not checked": {
@@ -42,10 +42,10 @@ export type Risk = { level: "Low" | "Medium" | "High"; dot: string; badge: strin
 export function communicationRisk(c: Consultation): Risk {
   const tb = c.teachBack;
   if (tb.status === "Not checked") {
-    return { level: "Medium", dot: "🟡", badge: "bg-yellow-100 text-yellow-900", text: "Understanding was not checked. Next step: ask the patient to repeat the instructions before they leave." };
+    return { level: "Medium", dot: "🟡", badge: "bg-yellow-100 text-yellow-900", text: "Understanding was not checked. Next step: ask the user to repeat the instructions before they leave." };
   }
   if (tb.status === "Mismatch") {
-    return { level: "High", dot: "🔴", badge: "bg-red-100 text-red-800", text: "Instructions may not have been understood. Next step: explain again before the patient leaves; consider a human interpreter or a family member who speaks the language." };
+    return { level: "High", dot: "🔴", badge: "bg-red-100 text-red-800", text: "Instructions may not have been understood. Next step: explain again before the user leaves; consider a human interpreter or a family member who speaks the language." };
   }
   if (tb.attempts > 1) {
     return { level: "Medium", dot: "🟡", badge: "bg-yellow-100 text-yellow-900", text: "⚠ Clarification needed: understood after re-explaining. Next step: review the medicine timing once more." };
@@ -87,4 +87,25 @@ export function verificationRows(expected: string[] = [], missed: string[] = [])
       const [kind, value = f] = f.split(": ");
       return { label: CATEGORY[kind] ?? "Detail", value, ok: !missed.includes(f) };
     });
+}
+
+// A friendly name for a conversation, from what was said ("Fever conversation", "General conversation").
+const TOPICS: [RegExp, string][] = [
+  [/chest pain|breath/i, "Chest pain (urgent)"],
+  [/insulin|diabet|sugar/i, "Diabetes / insulin"],
+  [/fever|temperature/i, "Fever"],
+  [/cough|cold|sore throat/i, "Cough & cold"],
+  [/stomach|loose motion|diarr|vomit/i, "Stomach problem"],
+  [/headache|head/i, "Headache"],
+  [/pain/i, "Pain"],
+];
+export function isMedical(c: Consultation): boolean {
+  const text = [...c.symptoms, ...c.turns.map((t) => t.translation + " " + t.original)].join(" ");
+  return (c.liveFacts?.length ?? 0) > 0 || c.instructions.length > 0 || TOPICS.some(([re]) => re.test(text));
+}
+export function conversationName(c: Consultation): string {
+  const text = [...c.symptoms, ...c.turns.filter((t) => t.speaker !== "system").map((t) => (t.speaker === "patient" ? t.translation : t.original))].join(" ");
+  const topic = TOPICS.find(([re]) => re.test(text));
+  if (topic) return `${topic[1]} consultation`;
+  return isMedical(c) ? "Health consultation" : "General conversation";
 }

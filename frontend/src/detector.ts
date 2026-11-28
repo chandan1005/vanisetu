@@ -37,6 +37,8 @@ const SCRIPTS: [RegExp, string][] = [
 
 // Recognises the language from its letters. Devanagari is Hindi unless Marathi is expected.
 export function detectByScript(text: string, devanagari: "hi" | "mr" = "hi"): string | null {
+  // Scripts of languages VANISETU does not support yet (Urdu/Arabic, Chinese, Japanese, Korean, Thai, Cyrillic...).
+  if (/[\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0E00-\u0E7F\u0400-\u04FF]/.test(text)) return "unsupported";
   for (const [pattern, code] of SCRIPTS) {
     if (pattern.test(text)) return code === "hi" ? devanagari : code;
   }
@@ -49,6 +51,7 @@ export type Detection = { code: string | null; sure: boolean };
 // or the detector is confident. Latin text without the detector is reported as English, not sure.
 export async function detectLanguage(text: string, devanagari: "hi" | "mr" = "hi"): Promise<Detection> {
   const script = detectByScript(text, devanagari);
+  if (script === "unsupported") return { code: "unsupported", sure: true };
   if (script && script !== "en") return { code: script, sure: true };
   if (detectorPromise) {
     try {

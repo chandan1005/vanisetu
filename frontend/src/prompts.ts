@@ -1,0 +1,103 @@
+// prompts.ts
+// Everything VANISETU says aloud, in each language, plus words it listens for.
+// Languages without a written prompt are translated on the device, or fall back to English.
+import { translateText } from "./translator";
+
+export const GREETING: Record<string, string> = {
+  en: "Hello", hi: "नमस्ते", kn: "ನಮಸ್ಕಾರ", ta: "வணக்கம்", te: "నమస్కారం", mr: "नमस्कार",
+  bn: "নমস্কার", ml: "നമസ്കാരം", gu: "નમસ્તે", pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ", or: "ନମସ୍କାର",
+};
+
+type PromptKey = "welcome" | "name" | "isDoctor" | "startOrPrevious" | "ready" | "translateOrMore" | "endAsk" | "ended" | "shareSoon" | "summarySaved";
+
+const PROMPTS: Record<PromptKey, Record<string, string>> = {
+  welcome: {
+    en: "Hello! I am VANISETU. I can help people who speak different languages talk to each other.",
+    hi: "नमस्ते! मैं वाणीसेतु हूँ। मैं अलग-अलग भाषा बोलने वाले लोगों की बात करने में मदद करता हूँ।",
+  },
+  name: {
+    en: "What is your name?", hi: "आपका नाम क्या है?", kn: "ನಿಮ್ಮ ಹೆಸರು ಏನು?", ta: "உங்கள் பெயர் என்ன?",
+    te: "మీ పేరు ఏమిటి?", mr: "तुमचे नाव काय आहे?", bn: "আপনার নাম কী?",
+  },
+  isDoctor: {
+    en: "Are you the doctor?", hi: "क्या आप डॉक्टर हैं?", kn: "ನೀವು ವೈದ್ಯರೇ?", ta: "நீங்கள் மருத்துவரா?",
+    te: "మీరు డాక్టరా?", mr: "तुम्ही डॉक्टर आहात का?", bn: "আপনি কি ডাক্তার?",
+  },
+  startOrPrevious: {
+    en: "Shall we start a new conversation, or see your previous conversations?",
+    hi: "क्या हम नई बातचीत शुरू करें, या आप पिछली बातचीत देखना चाहते हैं?",
+    kn: "ಹೊಸ ಸಂಭಾಷಣೆ ಪ್ರಾರಂಭಿಸೋಣವೇ, ಅಥವಾ ಹಿಂದಿನ ಸಂಭಾಷಣೆಗಳನ್ನು ನೋಡಬೇಕೇ?",
+    ta: "புதிய உரையாடலைத் தொடங்கலாமா, அல்லது முந்தைய உரையாடல்களைப் பார்க்க வேண்டுமா?",
+    te: "కొత్త సంభాషణ ప్రారంభిద్దామా, లేదా పాత సంభాషణలు చూడాలా?",
+    mr: "नवीन संभाषण सुरू करूया का, की आधीची संभाषणे पाहायची आहेत?",
+    bn: "নতুন কথোপকথন শুরু করব, নাকি আগের কথোপকথন দেখবেন?",
+  },
+  ready: {
+    en: "I am ready. Speak whenever you are ready, and I will translate.",
+    hi: "मैं तैयार हूँ। जब आप तैयार हों, बोलिए, मैं अनुवाद करूँगा।",
+  },
+  translateOrMore: {
+    en: "Shall I translate this? Or is there anything more you want to say?",
+    hi: "क्या मैं इसका अनुवाद करूँ? या आप कुछ और कहना चाहते हैं?",
+    kn: "ನಾನು ಇದನ್ನು ಅನುವಾದಿಸಲೇ? ಅಥವಾ ಇನ್ನೇನಾದರೂ ಹೇಳಬೇಕೇ?",
+    ta: "நான் இதை மொழிபெயர்க்கவா? அல்லது இன்னும் ஏதாவது சொல்ல வேண்டுமா?",
+    te: "నేను దీన్ని అనువదించనా? లేదా ఇంకేమైనా చెప్పాలా?",
+    mr: "मी याचे भाषांतर करू का? की तुम्हाला अजून काही सांगायचे आहे?",
+    bn: "আমি কি এটা অনুবাদ করব? নাকি আরও কিছু বলবেন?",
+  },
+  endAsk: {
+    en: "Are you still talking? If the conversation is over, I will save it and close this session.",
+    hi: "क्या आप अभी बात कर रहे हैं? अगर बातचीत खत्म हो गई है, तो मैं इसे सेव करके बंद कर दूँगा।",
+  },
+  ended: {
+    en: "This conversation has been saved. Session ended.",
+    hi: "यह बातचीत सेव हो गई है। सत्र समाप्त।",
+  },
+  shareSoon: {
+    en: "Sharing is coming soon. Your conversation is saved.",
+    hi: "शेयर करना जल्द आ रहा है। आपकी बातचीत सेव है।",
+  },
+  summarySaved: {
+    en: "This summary has been saved. If you need the full conversation, ask me. Say stop to stop.",
+    hi: "यह सारांश सेव हो गया है। पूरी बातचीत चाहिए तो मुझसे पूछिए। रोकने के लिए 'रुको' कहिए।",
+  },
+};
+
+// Returns the prompt in the language, translating on the device if needed (English if that fails).
+export async function prompt(key: PromptKey, lang: string): Promise<{ text: string; lang: string }> {
+  const written = PROMPTS[key][lang];
+  if (written) return { text: written, lang };
+  if (lang !== "en") {
+    try {
+      return { text: await translateText(PROMPTS[key].en, "en", lang), lang };
+    } catch {
+      /* fall back to English */
+    }
+  }
+  return { text: PROMPTS[key].en, lang: "en" };
+}
+
+// Words people may say. Checked on the raw words (any language) and on the English translation.
+export const SAYS = {
+  yes: /\b(yes|yeah|ok|okay|haan|han|ha|ji|theek|thik|sure|correct)\b|हाँ|हां|जी|ठीक|ಹೌದು|ಸರಿ|ஆமாம்|சரி|అవును|సరే|होय|হ্যাঁ|ঠিক|ഉവ്വ്|હા|ਹਾਂ|ହଁ/i,
+  no: /\b(no|nahi|nahin|nope)\b|नहीं|नही|ಇಲ್ಲ|இல்லை|లేదు|नाही|না|ഇല്ല|ના|ਨਹੀਂ|ନା/i,
+  start: /\b(start|begin|new|consult|conversation|shuru)\b|शुरू|प्रारंभ|ಪ್ರಾರಂಭ|ಶುರು|தொடங்க|ప్రారంభ|सुरू|শুরু/i,
+  previous: /\b(previous|old|history|earlier|yesterday|past|purani|pichli)\b|पुरानी|पिछली|पिछला|कल|ಹಿಂದಿನ|முந்தைய|పాత|आधीच|আগের/i,
+  end: /\b(end|finish|finished|stop|close|bye|that'?s all|done)\b|बंद|खत्म|समाप्त|बस|रुको|ಮುಗಿ|ನಿಲ್ಲಿಸಿ|முடி|நிறுத்து|ముగి|ఆపు|संपल|থাম|শেষ/i,
+  share: /\b(share|send|whatsapp)\b|शेयर|भेज|ಹಂಚ|பகிர்|షేర్|पाठव|শেয়ার/i,
+  doctor: /\b(doctor|dr)\b|डॉक्टर|डाक्टर|ವೈದ್ಯ|மருத்துவ|డాక్టర్|ডাক্তার/i,
+};
+
+// Pulls the name out of "my name is Chandan", "mera naam Chandan hai", or just "Chandan".
+export function cleanName(text: string): string {
+  return text
+    .replace(/^(my name is|i am|i'm|this is|name is|mera naam|mera nam|main|naam)\s+/i, "")
+    .replace(/^(मेरा नाम|मैं)\s+/, "")
+    .replace(/\s+(hai|hoon|hu|है|हूँ|हूं)\.?$/i, "")
+    .replace(/[.!?।]+$/, "")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 3)
+    .map((w) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(" ");
+}

@@ -48,7 +48,7 @@ export default function Outcome({ c, saved }: { c: Consultation; saved: boolean 
           <h2 className="font-semibold text-orange-800">
             {c.status === "Mismatch" ? "Why VANISETU flagged this" : "What was corrected"}
           </h2>
-          <p className="text-sm"><span className="font-semibold">Patient said:</span> “{lastMismatch.answer}”</p>
+          <p className="text-sm"><span className="font-semibold">They said:</span> “{lastMismatch.answer}”</p>
           <p className="text-sm"><span className="font-semibold">Expected:</span> {c.teachBack.expected}</p>
           {lastMismatch.missed.length > 0 && (
             <p className="text-sm"><span className="font-semibold">Missed:</span> {lastMismatch.missed.map((m) => m.split(": ")[1] ?? m).join(", ")}</p>

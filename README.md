@@ -2,107 +2,79 @@
 
 **No Patient Lost in Translation.**
 
-VANISETU is a voice-first consultation safety prototype for Indian hospitals, built for the India Runs on Voice hackathon (Scaler × Wispr Flow), Round 2, theme **Healthcare access**.
+VANISETU is a voice-first conversation assistant for people who don't share a language – built first for healthcare (India Runs on Voice hackathon, Scaler × Wispr Flow, Round 2, theme *Healthcare access*). One phone or laptop, two people, any of 11 Indian languages.
 
-A patient and a doctor who speak different languages talk through one phone or laptop. VANISETU:
+> Prototype: all sample data is fictional. VANISETU does not diagnose or give medical advice. It only carries what people said.
 
-- **detects which language was spoken and who spoke** (doctor's language = doctor, any other = patient), across 11 languages: English, Hindi, Kannada, Tamil, Telugu, Bengali, Marathi, Malayalam, Gujarati, Punjabi, Odia; the patient never has to choose,
-- replies to each person **in their own language**, on screen and aloud,
-- shows the original words next to an **AI translation**,
-- **confirms risky details before translating** (dose, how often, how long, warnings),
-- runs a **teach-back check**: the patient repeats the instruction, and the app shows **Mismatch** or **Understood**,
-- **listens naturally**: waits for the person to speak, then asks in their language "Shall I translate, or is there more?" (answer by voice or button),
-- reads translations aloud in a voice that **matches the speaker** (male/female, estimated from pitch),
-- **saves everything automatically** (resume after closing the app) and **replays** the summary and instructions aloud.
+## What it does
 
-> Prototype: all data is **fictional**. VANISETU does not diagnose or give medical advice. It only carries what people said.
+1. **Greets you by voice.** Tap your language ("नमस्ते", "ನಮಸ್ಕಾರ", "வணக்கம்"…). VANISETU speaks and asks three things: your name, whether you are the doctor, and whether to start a new conversation or open previous ones.
+2. **Listens naturally.** It waits for you to speak, shows your words live, and when you stop it asks in your language: *"Shall I translate this, or is there anything more?"* Answer by voice or tap.
+3. **Detects who spoke and which language.** The doctor's language = doctor; the user's language = user; a new language is picked up automatically. Unsupported languages get a spoken list of supported ones.
+4. **Translates both ways, aloud** – the user's words for the doctor and the doctor's reply for the user – in a voice that matches the speaker (male/female, estimated from pitch).
+5. **Checks risky instructions with the doctor.** Doses, how often, food timing, duration and warnings must be confirmed before translating ("Doctor confirmed: 1 tablet, 2 times a day, after food"). The translation is checked back into English so numbers can't change silently. Prescription shorthand (OD, BD, TDS) is spelled out.
+6. **Verifies understanding (teach-back).** The user repeats the instruction in their own words; every detail must be there. "Yes"/"haan" alone never counts.
+7. **Flags urgent words** (chest pain, breathing difficulty, stroke signs…) for the doctor. It flags; it never diagnoses.
+8. **Saves everything automatically.** Close the app or switch off the phone – the conversation is safe. Say **"end"** (or stay silent for 2 minutes) and it saves and closes the session. The summary is shown and read **in the user's language**.
+9. **My Conversations.** Each conversation gets a name ("Fever consultation · Chandan", "General conversation"), with **View, Continue, Delete** and **Share (coming soon)**. Find one by typing or saying "yesterday fever".
+10. **Sample consultation (2 minutes).** A realistic fever consultation – greeting, symptoms, questions, instructions, teach-back – played in whichever languages are chosen.
 
 ## Run it (no keys needed)
-
-Requirements: Docker Desktop running.
 
 ```bash
 docker compose up --build
 ```
 
-Open **http://localhost:5173**. No `.env` file or API keys are needed (see `frontend/.env.example`).
+Open **http://localhost:5173**. No `.env` file or API keys are needed.
 
-Without Docker:
+Without Docker: `cd frontend && npm install && npm run dev`.
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+Best in **recent desktop Chrome** (voice input, on-device translation and language detection are built into Chrome and free). Other browsers: typing + sample consultation.
 
 ## How we used Wispr Flow
 
-- **Building:** we used Wispr Flow to dictate product specs, prompts for our AI coding assistants, and documentation (see `docs/wispr-flow-log.md`).
-- **Inside the app:** the doctor can dictate instructions with Wispr Flow into the **"Type or dictate a sentence"** field. Tapping **Doctor said this** runs VANISETU's safety check on the dictated sentence.
-- **Patient side:** uses the browser's free speech recognition, so it works on any Chrome device with no setup.
+- **Building:** prompts, specs and documentation were dictated with Wispr Flow (see `docs/wispr-flow-log.md`, `docs/prompts-used.md`).
+- **In the app:** the doctor can dictate into the text box with Wispr Flow; VANISETU then detects the language and runs its checks.
 
-Wispr helps capture what was said. VANISETU helps make sure it was understood.
-
-## Two ways VANISETU translates
-
-| Mode | When it is used | Needs |
-|---|---|---|
-| **Demo lines (scripted)** | The two "Hold to speak" demo buttons | Nothing; works offline |
-| **Live translation** | Real speech from the mic buttons, or any typed/dictated sentence | Recent desktop Chrome with its built-in, on-device Translator (free, no key). Language packs download on first use |
-
-If live translation is not available (other browsers, unsupported language pair, or a pack still downloading), the app shows the original words with a clear message and the demo lines keep working.
+Wispr helps capture what was said. VANISETU makes sure it was understood.
 
 ## Architecture (Round 2)
 
 ```
-Patient / Doctor voice
-   │  (browser speech recognition, or Wispr Flow dictation into the text field)
+Voice / typed text
    ▼
-React app in the browser
-   ├─ mockAI.ts      scripted demo lines, safety question, teach-back
-   ├─ detector.ts    detects the language (Indian scripts offline + Chrome Language Detector)
-   ├─ translator.ts  live on-device translation (Chrome Translator)
-   ├─ safety.ts      finds dose / frequency / duration / warnings; compares teach-back answers
-   ├─ speech.ts      mic + read-aloud (browser, free)
-   └─ storage.ts     consultation history in localStorage
+React app in the browser (no backend, by design)
+   ├─ prompts.ts      greetings, spoken questions, command words (start, end, share…)
+   ├─ speech.ts       natural listening (waits, live words, silence end), read-aloud, pitch → voice gender
+   ├─ detector.ts     language detection (Indian scripts offline + Chrome Language Detector)
+   ├─ translator.ts   on-device translation (Chrome Translator), via English if needed
+   ├─ safety.ts       finds dose/frequency/food/duration/warnings, teach-back comparison, urgent words
+   ├─ mockAI.ts       sample lines and demo options (always work offline)
+   ├─ sampleScript.ts 2-minute sample consultation
+   └─ storage.ts      auto-save in localStorage (current conversation + My Conversations)
 ```
 
-No backend and no database in Round 2, by design: the prototype must start with no keys and stay reliable in a live demo. Next phase: FastAPI backend, PostgreSQL/Supabase, medical-grade speech and translation services, behind the same screens.
+Next phase: FastAPI backend, PostgreSQL/Supabase with consent and encryption (DPDP Act 2023), medical-grade speech/translation services, real WhatsApp/SMS sharing.
 
 ## Screens
 
-1. Home (choose patient and doctor languages)
-2. Consultation (with the Safety check overlay)
-3. Teach-back
-4. Summary
-5. My Consultations
-6. Consultation Details
-
-Full walkthrough of every flow: `docs/how-it-works.md`.
+Home (voice welcome) · Conversation (with doctor check) · Verify Understanding · Summary · My Conversations · Conversation details.
 
 ## Tests
 
 ```bash
-cd frontend
-npx tsx test-mock.ts     # 14 automatic checks
+cd frontend && npx tsx test-mock.ts   # 27 automatic checks
 ```
+Manual cases: `docs/test-plan.md`. How every flow works: `docs/how-it-works.md`. Judge answers: `docs/judge-qa.md`.
 
-Manual test cases: `docs/test-plan.md`.
+## Known limits
 
-## Known limits (stated honestly)
-
-- Demo lines are scripted. Live translation quality depends on Chrome's on-device models and may be imperfect, which is why VANISETU confirms risky details and checks understanding.
-- Speech recognition and voices vary by device; Odia may not be supported on every device.
-- Data stays in this browser on this device only.
-
-## Roadmap
-
-Medication Guardian (three-question check), missed-call replay on basic phones, WhatsApp voice notes, Care Circle (family updates), Voice Health Passport, backend and clinic dashboards.
-
-## Built with
-
-React, Vite, TypeScript, Tailwind CSS, Docker, browser speech and translation APIs, Wispr Flow (dictation), AI coding assistants.
+- The microphone must be told a language before it listens; VANISETU uses the expected speaker's language and learns new ones from what is said.
+- Voice gender is an estimate; it depends on voices installed on the device.
+- Teach-back checks instruction recall with rules, not AI comprehension.
+- Data stays in one browser on one device; sharing is planned, not built.
+- Native-language sample text should be reviewed by native speakers.
 
 ## Problem evidence
 
-A Bengaluru study by Kozan, Siddaiah and Dasgupta reported that most patients had no professional interpreter and relied on informal translators, and that language barriers led to perceived misdiagnosis and medicines taken at the wrong time. Verify the figures against the original paper before quoting them.
+A Bengaluru study by Kozan, Siddaiah and Dasgupta reported that most patients had no professional interpreter and relied on informal translators, and that language barriers led to perceived misdiagnosis and medicines taken at the wrong time. Verify figures against the original paper before quoting them.

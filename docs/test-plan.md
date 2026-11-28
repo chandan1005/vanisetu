@@ -2,6 +2,13 @@
 
 | ID | Area | Steps | Expected result | Pass/Fail |
 |---|---|---|---|---|
+| V01 | Welcome | Open app → tap "नमस्ते" | Spoken greeting + "आपका नाम क्या है?" | |
+| V02 | Welcome | Say "mera naam Chandan hai", then "nahi", then "start" | Conversation opens with Chandan · Hindi | |
+| V03 | Sample | Play sample consultation | ~2 min conversation in chosen languages, read aloud | |
+| V04 | Command | Say or type "end" | Summary opens, "Saved automatically", summary in user language | |
+| V05 | History | My Conversations → search "insulin" | Only the insulin conversation | |
+| V06 | History | Delete / Continue | Deletes after confirm / reopens conversation | |
+| V07 | Idle | Stay silent 60 s | "Are you still talking?" card + spoken question; 120 s → summary | |
 | T01 | Setup | No .env, `docker compose up --build`, open localhost:5173 | Home loads; "AI key not set"; live translation status shown | |
 | T02 | Home | Pick Patient Hindi, Doctor English → Start Consultation | Header shows Hindi (हिन्दी) and English | |
 | T03 | Home | My Consultations | List opens | |

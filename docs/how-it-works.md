@@ -1,5 +1,11 @@
 # How VANISETU works – every flow
 
+## Flow 0 – Voice welcome (new)
+1. App opens: "Hello 👋 Welcome to VANISETU" + greeting buttons in 11 languages. Browsers need one tap before using the mic, so the user taps the greeting they understand.
+2. VANISETU speaks in that language and asks: (1) "What is your name?" (2) "Are you the doctor?" (3) "Shall we start a new conversation, or see your previous conversations?" Each can be answered by voice or tap.
+3. "Start" opens the conversation with the name and language; "previous" opens My Conversations.
+4. Manual set-up (doctor/judges) is still under "Set up manually": user name, user language (auto by default), healthcare professional name and language.
+
 Read this before the demo so you can explain each screen and answer judges.
 
 ## Flow 1 – Start

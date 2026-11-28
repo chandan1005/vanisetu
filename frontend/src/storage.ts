@@ -55,6 +55,19 @@ export function upsertConsultation(c: Consultation): Consultation {
   return withId;
 }
 
+// Adds sample conversations below the user's own ones (so real conversations stay on top).
+export function addSamples(samples: Consultation[]): void {
+  const list = listConsultations();
+  const start = list.length;
+  const added = samples.map((c, i) => ({ ...c, id: `C${String(start + i + 1).padStart(3, "0")}` })).reverse();
+  write(LIST_KEY, [...list, ...added]);
+}
+
+// Deletes one saved conversation.
+export function deleteConsultation(id: string): void {
+  write(LIST_KEY, listConsultations().filter((c) => c.id !== id));
+}
+
 // Deletes every saved consultation (used by the demo reset button).
 export function clearAll(): void {
   try {

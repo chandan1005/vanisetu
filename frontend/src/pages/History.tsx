@@ -1,8 +1,13 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import PageShell from "../components/PageShell";
-import { clearAll, listConsultations, saveConsultation } from "../storage";
+import { addSamples, clearAll, deleteConsultation, getCurrent, listConsultations, setCurrent, upsertConsultation } from "../storage";
 import { sampleConsultations } from "../sampleData";
+import { STATUS_INFO, communicationRisk, consultationTitle, conversationName, formatDate, isMedical } from "../statusInfo";
+import { canListen, startListening } from "../speech";
+import { translateText } from "../translator";
+import { detectByScript } from "../detector";
+import type { Consultation } from "../types";
 
 const SEEDED_KEY = "vanisetu.samplesSeeded";
 function markSeeded() {
@@ -11,66 +16,141 @@ function markSeeded() {
 function alreadySeeded() {
   try { return localStorage.getItem(SEEDED_KEY) === "1"; } catch { return true; }
 }
-import { STATUS_INFO, communicationRisk, consultationTitle, formatDate } from "../statusInfo";
+
+// Matches a spoken or typed request like "yesterday's fever conversation".
+function matches(c: Consultation, query: string): boolean {
+  const q = query.toLowerCase();
+  if (!q.trim()) return true;
+  const haystack = [conversationName(c), c.patientName ?? "", c.doctorName ?? "", c.patientLanguage, ...c.symptoms].join(" ").toLowerCase();
+  const day = new Date(`${c.date}T00:00:00`);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - day.getTime()) / 86400000);
+  if (/yesterday/.test(q) && diff !== 1) return false;
+  if (/today/.test(q) && diff !== 0) return false;
+  const words = q.replace(/yesterday|today|conversation|consultation|my|the|show|open|'s/g, " ").split(/\s+/).filter((w) => w.length > 2);
+  return words.every((w) => haystack.includes(w));
+}
 
 export default function History() {
-  // First visit: add the six sample consultations so judges see every outcome straight away.
+  const navigate = useNavigate();
+  // First visit: add six fictional sample conversations so judges see every outcome straight away.
   const [items, setItems] = useState(() => {
     if (!alreadySeeded()) {
-      sampleConsultations().forEach((c) => saveConsultation(c));
+      addSamples(sampleConsultations());
       markSeeded();
     }
     return listConsultations();
   });
+  const [query, setQuery] = useState("");
+  const [toast, setToast] = useState("");
 
-  // Adds six clearly-labelled sample consultations covering every outcome.
   function loadSamples() {
-    sampleConsultations().forEach((c) => saveConsultation(c));
+    addSamples(sampleConsultations());
     markSeeded();
     setItems(listConsultations());
   }
 
   function reset() {
-    if (window.confirm("Delete all saved demo consultations?")) {
+    if (window.confirm("Delete all saved conversations on this device?")) {
       clearAll();
       markSeeded();
       setItems([]);
     }
   }
 
+  function remove(c: Consultation) {
+    if (window.confirm(`Delete “${conversationName(c)}”${c.patientName ? ` with ${c.patientName}` : ""}?`)) {
+      deleteConsultation(c.id);
+      setItems(listConsultations());
+    }
+  }
+
+  // Reopens a saved conversation; the one currently open (if any) is saved first.
+  function resume(c: Consultation) {
+    const draft = getCurrent();
+    if (draft && draft.turns.length > 0 && draft.savedId !== c.id) upsertConsultation(draft);
+    setCurrent({ ...c, savedId: c.id });
+    navigate("/consult");
+  }
+
+  // Ask by voice: "yesterday's fever conversation" (any language; translated to English to search).
+  function askByVoice() {
+    startListening("hi-IN", 8000).result
+      .then(async (heard) => {
+        const code = detectByScript(heard);
+        let english = heard;
+        if (code && code !== "en" && code !== "unsupported") {
+          try { english = await translateText(heard, code, "en"); } catch { /* use as heard */ }
+        }
+        setQuery(english);
+      })
+      .catch(() => setToast("I didn't hear you. You can type instead."));
+  }
+
+  const shown = items.filter((c) => matches(c, query));
+
   return (
-    <PageShell title="My Consultations">
-      {items.length === 0 ? (
-        <p className="text-slate-700">No consultations yet. Start one from Home.</p>
+    <PageShell title="My Conversations">
+      <div className="flex gap-2">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Find: e.g. yesterday fever"
+          aria-label="Find a conversation"
+          className="min-h-[48px] flex-1 rounded-2xl border-2 border-slate-300 px-3"
+        />
+        {canListen() && (
+          <button onClick={askByVoice} className="min-h-[48px] rounded-2xl bg-teal-600 px-4 text-white font-semibold" aria-label="Ask by voice">🎤</button>
+        )}
+      </div>
+      {toast && <p className="text-sm text-orange-700">{toast}</p>}
+
+      {shown.length === 0 ? (
+        <p className="text-slate-700">{items.length ? "No conversation matches. Try another word." : "No conversations yet. Start one from Home."}</p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {items.map((c) => (
-            <li key={c.id} className="rounded-2xl border border-slate-200 p-4 flex flex-col gap-1">
-              <p className="font-semibold text-blue-900">{consultationTitle(c.id)}{c.patientName ? ` · ${c.patientName}` : ""}</p>
-              <p className="text-sm text-slate-700">{c.facility}</p>
-              <p className="text-sm text-slate-600">{formatDate(c.date)}, {c.time} · {c.patientLanguage} ↔ {c.doctorLanguage}</p>
-              <p className="text-sm">{communicationRisk(c).dot} Communication risk: {communicationRisk(c).level}</p>
-              {c.urgent?.length ? <p className="text-sm font-semibold text-red-700">⚠ Urgent words flagged: {c.urgent.join(", ")}</p> : null}
-              {c.symptoms[0] && <p className="text-xs text-slate-600">Main concern: {c.symptoms[0]}</p>}
-              <p className="text-sm flex items-center gap-2">
-                Understanding:
-                <span className={`rounded-full px-2 py-0.5 text-sm font-semibold ${STATUS_INFO[c.status].badge}`}>{STATUS_INFO[c.status].label}</span>
-              </p>
-              {c.status !== "Verified" && <p className="text-xs text-slate-600">{STATUS_INFO[c.status].help}</p>}
-              <Link to={`/history/${c.id}`} className="mt-2 flex items-center justify-center min-h-[48px] rounded-2xl bg-teal-600 text-white font-semibold">
-                View
-              </Link>
-            </li>
-          ))}
+          {shown.map((c) => {
+            const risk = communicationRisk(c);
+            const medical = isMedical(c);
+            return (
+              <li key={c.id} className="rounded-2xl border border-slate-200 p-4 flex flex-col gap-1">
+                <p className="font-semibold text-blue-900">{conversationName(c)}{c.patientName ? ` · ${c.patientName}` : ""}</p>
+                <p className="text-xs text-slate-500">{consultationTitle(c.id)} · {c.facility}</p>
+                <p className="text-sm text-slate-600">{formatDate(c.date)}, {c.time} · {c.patientLanguage} ↔ {c.doctorLanguage}</p>
+                {c.symptoms[0] && <p className="text-sm text-slate-700">Main concern: {c.symptoms[0]}</p>}
+                {medical ? (
+                  <>
+                    <p className="text-sm">{risk.dot} Communication risk: {risk.level}</p>
+                    <p className="text-sm flex items-center gap-2">
+                      Understanding:
+                      <span className={`rounded-full px-2 py-0.5 text-sm font-semibold ${STATUS_INFO[c.status].badge}`}>{STATUS_INFO[c.status].label}</span>
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-600">Non-medical conversation</p>
+                )}
+                {c.urgent?.length ? <p className="text-sm font-semibold text-red-700">⚠ Urgent words flagged: {c.urgent.join(", ")}</p> : null}
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Link to={`/history/${c.id}`} className="flex items-center justify-center min-h-[48px] rounded-2xl bg-teal-600 text-white font-semibold">View</Link>
+                  <button onClick={() => resume(c)} className="min-h-[48px] rounded-2xl border-2 border-teal-600 text-teal-700 font-semibold">Continue</button>
+                  <button onClick={() => remove(c)} className="min-h-[48px] rounded-2xl border-2 border-red-300 text-red-700 font-semibold">Delete</button>
+                  <button disabled title="Coming soon" className="min-h-[48px] rounded-2xl border-2 border-slate-200 text-slate-400 font-semibold">Share · soon</button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
+
+      <details className="rounded-2xl border border-slate-200 p-3 text-sm text-slate-600">
+        <summary className="cursor-pointer font-semibold">Sharing (coming soon)</summary>
+        <p className="mt-2">Planned voice flow: say “share” → VANISETU asks “WhatsApp, SMS or email?” → asks which saved contact → reads the summary back → sends after you say “yes”.</p>
+      </details>
       <button onClick={loadSamples} className="min-h-[44px] rounded-2xl border-2 border-dashed border-yellow-500 bg-yellow-50 text-sm font-semibold text-yellow-900">
-        Add 6 sample consultations (all outcomes)
+        Add 6 sample conversations (all outcomes)
       </button>
       {items.length > 0 && (
-        <button onClick={reset} className="text-sm text-slate-500 underline self-center">
-          Demo reset: delete all
-        </button>
+        <button onClick={reset} className="text-sm text-slate-500 underline self-center">Demo reset: delete all</button>
       )}
     </PageShell>
   );

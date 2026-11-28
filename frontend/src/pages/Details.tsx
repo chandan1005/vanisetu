@@ -4,7 +4,7 @@ import PageShell from "../components/PageShell";
 import { getConsultation } from "../storage";
 import { speakText, stopSpeaking } from "../speech";
 import { findLanguage } from "../languages";
-import { STATUS_INFO, consultationTitle, formatDate } from "../statusInfo";
+import { STATUS_INFO, consultationTitle, conversationName, formatDate } from "../statusInfo";
 import Outcome from "../components/Outcome";
 
 export default function Details() {
@@ -18,7 +18,7 @@ export default function Details() {
 
   if (!c) {
     return (
-      <PageShell title="Consultation not found" back="/history" backLabel="Back to My Consultations">
+      <PageShell title="Consultation not found" back="/history" backLabel="Back to My Conversations">
         <p className="text-slate-700">This consultation does not exist on this device.</p>
       </PageShell>
     );
@@ -43,12 +43,14 @@ export default function Details() {
   }
 
   return (
-    <PageShell title={consultationTitle(c.id)} back="/history" backLabel="Back to My Consultations">
+    <PageShell title={`${conversationName(c)}${c.patientName ? " · " + c.patientName : ""}`} back="/history" backLabel="Back to My Conversations">
       <div className="rounded-2xl bg-blue-50 p-4 flex flex-col gap-1 text-slate-800">
+        <p className="text-xs text-slate-500">{consultationTitle(c.id)}</p>
+        {c.symptoms[0] && <p><span className="font-semibold">Main concern:</span> {c.symptoms[0]}</p>}
         <p><span className="font-semibold">Facility:</span> {c.facility}</p>
         <p><span className="font-semibold">Doctor:</span> {c.doctor}</p>
         <p><span className="font-semibold">Date:</span> {formatDate(c.date)}, {c.time}</p>
-        <p><span className="font-semibold">Translation pair:</span> {c.patientLanguage} (patient) ↔ {c.doctorLanguage} (doctor)</p>
+        <p><span className="font-semibold">Translation pair:</span> {c.patientLanguage} (user) ↔ {c.doctorLanguage} (doctor)</p>
       </div>
 
       <div className="flex gap-2">

@@ -7,7 +7,10 @@ import { canListen, captureSpeech, speakText, startListening, stopSpeaking, type
 import { findLanguage } from "../languages";
 import { getProgress, liveTranslationSupported, onProgress, translateText, warmUp } from "../translator";
 import { detectLanguage, warmUpDetector } from "../detector";
-import { expandAbbreviations, extractFacts, urgentWords } from "../safety";
+import { expandAbbreviations, extractFacts, urgentWords, compareFacts } from "../safety";
+import { SAYS, prompt } from "../prompts";
+import { SAMPLE_SCRIPT } from "../sampleScript";
+import { LANGUAGES } from "../languages";
 import type { Consultation as ConsultationData, Turn } from "../types";
 
 // The scripted sentences for the sample consultation (always work, even offline).
@@ -72,7 +75,7 @@ export default function Consultation() {
   dataRef.current = data;
   const patient = findLanguage(data.patientLang ?? "hi");
   const doctor = findLanguage(data.doctorLang ?? "en");
-  const pName = data.patientName || "Patient";
+  const pName = data.patientName || "User";
   const dName = data.doctorName || "Doctor";
   const nameOf = (w: Who) => (w === "patient" ? pName : dName);
 
@@ -111,7 +114,12 @@ export default function Consultation() {
   function sayTranslation(text: string, toCode: string, speaker: Who) {
     const d = dataRef.current;
     const gender = (speaker === "patient" ? d.patientGender : d.doctorGender) ?? "unknown";
-    speakText(text, findLanguage(toCode).speech, undefined, gender);
+    const target = findLanguage(toCode);
+    const voices = "speechSynthesis" in window ? window.speechSynthesis.getVoices() : [];
+    if (voices.length && !voices.some((v) => v.lang.toLowerCase().startsWith(toCode))) {
+      setNote(`No ${target.name} voice is installed on this device, so the translation is shown on screen. (Windows: Settings → Time & language → Speech → add ${target.name}.)`);
+    }
+    speakText(text, target.speech, undefined, gender);
   }
 
   // Translates English text for a listener. Returns null if it cannot (never shows English instead).
@@ -210,6 +218,12 @@ export default function Consultation() {
     }
 
     const found = await detectLanguage(text, patientCode === "mr" ? "mr" : "hi");
+    if (found.code === "unsupported") {
+      const list = LANGUAGES.map((l) => l.name).join(", ");
+      addTurns([sys(`This language is not supported yet. I support: ${list}.`)]);
+      speakText(`Sorry, I do not support this language yet. I support ${list}.`, "en-IN");
+      return;
+    }
     let speaker: Who = expected ?? turn;
     if (found.code && found.sure && patientCode !== doctorCode) {
       if (found.code === doctorCode) speaker = "doctor";
@@ -233,6 +247,130 @@ export default function Consultation() {
     setTurn(other(speaker));
   }
 
+  // ---------- Ending the session ----------
+  const [endAsk, setEndAsk] = useState(false);
+  const lastActive = useRef(Date.now());
+  const ended = useRef(false);
+  useEffect(() => { lastActive.current = Date.now(); setEndAsk(false); }, [data.turns.length, phase, pending]);
+
+  // Saves (the summary page saves automatically) and closes the session.
+  async function endSession() {
+    if (ended.current) return;
+    ended.current = true;
+    if (dataRef.current.turns.length === 0) {
+      navigate("/");
+      return;
+    }
+    session.current?.stop();
+    cancelAnswer();
+    const p = await prompt("ended", dataRef.current.patientLang ?? "hi");
+    speakText(p.text, findLanguage(p.lang).speech);
+    navigate("/summary");
+  }
+
+  // After 60 s of silence: ask if they are still talking; after another 60 s: save and end.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (sampleRunning.current || phase !== "idle" || pending || dataRef.current.turns.length === 0) return;
+      const idle = Date.now() - lastActive.current;
+      if (idle > 120000) void endSession();
+      else if (idle > 60000 && !endAsk) {
+        setEndAsk(true);
+        void prompt("endAsk", dataRef.current.patientLang ?? "hi").then((p) => speakText(p.text, findLanguage(p.lang).speech));
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [phase, pending, endAsk]);
+
+  // Words that are commands, not conversation: "end/stop/finish", "share".
+  async function handleCommand(text: string, speaker: Who): Promise<boolean> {
+    const short = text.trim().split(/\s+/).length <= 4;
+    if (short && SAYS.end.test(text)) {
+      await endSession();
+      return true;
+    }
+    if (short && SAYS.share.test(text)) {
+      const code = speaker === "patient" ? dataRef.current.patientLang ?? "hi" : dataRef.current.doctorLang ?? "en";
+      const p = await prompt("shareSoon", code);
+      speakText(p.text, findLanguage(p.lang).speech);
+      addTurns([sys("Sharing (WhatsApp, SMS, email) is coming soon. The conversation is saved.")]);
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- Sample consultation (about 2 minutes, in the chosen languages) ----------
+  const sampleRunning = useRef(false);
+  const [sampleState, setSampleState] = useState<"off" | "preparing" | "playing">("off");
+
+  async function playSample() {
+    if (sampleRunning.current) {
+      sampleRunning.current = false;
+      stopSpeaking();
+      setSampleState("off");
+      return;
+    }
+    warmAll();
+    sampleRunning.current = true;
+    setSampleState("preparing");
+    const d = dataRef.current;
+    const pCode = d.patientLang ?? "hi";
+    const dCode = d.doctorLang ?? "en";
+    const tr = async (en: string, code: string) => {
+      if (code === "en") return en;
+      try { return await translateText(en, "en", code); } catch { return en; }
+    };
+    // Prepare every line first, so playback is smooth.
+    const lines = await Promise.all(
+      SAMPLE_SCRIPT.map(async (l) => {
+        if (l.who === "system") return { l, said: l.en, heard: "" };
+        const said = await tr(l.en, l.who === "patient" ? pCode : dCode);
+        const heard = await tr(l.en, l.who === "patient" ? dCode : pCode);
+        return { l, said, heard };
+      })
+    );
+    setSampleState("playing");
+    for (const { l, said, heard } of lines) {
+      if (!sampleRunning.current) break;
+      if (l.who === "system") {
+        addTurns([sys(l.en)]);
+        await new Promise((r) => setTimeout(r, 1800));
+        continue;
+      }
+      if (l.who === "patient") {
+        addPatientTurn(said, heard, l.en, true);
+        if (l.teachBack) {
+          const facts = SAMPLE_SCRIPT.find((x) => x.who === "doctor" && "facts" in x && x.facts) as { facts: string[] } | undefined;
+          const expected = facts?.facts ?? [];
+          const check = compareFacts(expected, extractFacts(l.en));
+          setData((prev) => ({
+            ...prev,
+            status: check.status === "Understood" ? "Verified" : "Mismatch",
+            teachBack: {
+              expected: expected.map((f) => f.split(": ")[1]).join(", "),
+              patient: said, status: check.status, attempts: 1, missed: check.missing,
+              totalDetails: expected.length, history: [{ answer: said, status: check.status, missed: check.missing }],
+            },
+          }));
+        }
+      } else {
+        addTurns(
+          [{ speaker: "doctor", original: said, translation: heard, live: true, confirmed: Boolean(l.facts), confirmedAs: l.facts?.map((f) => f.split(": ")[1]).join(", "), time: nowTime() }],
+          l.facts ? { instructions: [heard], expectedUnderstanding: "live", liveFacts: l.facts } : {}
+        );
+      }
+      const listener = l.who === "patient" ? dCode : pCode;
+      await new Promise<void>((resolve) => {
+        const done = setTimeout(resolve, 9000);
+        const ok = speakText(heard, findLanguage(listener).speech, () => { clearTimeout(done); setTimeout(resolve, 700); });
+        if (!ok) { clearTimeout(done); setTimeout(resolve, 3500); }
+      });
+    }
+    sampleRunning.current = false;
+    setSampleState("off");
+    setTurn("patient");
+  }
+
   // ---------- Voice: listen → ask "translate or say more?" → translate ----------
   function startCapture(speaker: Who, append = "") {
     warmAll();
@@ -248,6 +386,15 @@ export default function Consultation() {
       .then(({ text, gender }) => {
         session.current = null;
         const full = `${append} ${text}`.trim();
+        if (!append) {
+          void handleCommand(full, speaker).then((wasCommand) => {
+            if (wasCommand) setPhase("idle");
+          });
+          if (full.trim().split(/\s+/).length <= 4 && (SAYS.end.test(full) || SAYS.share.test(full))) {
+            setStatus("Ready");
+            return;
+          }
+        }
         if (gender !== "unknown") {
           setData((prev) => (speaker === "patient" ? { ...prev, patientGender: gender } : { ...prev, doctorGender: gender }));
         }
@@ -272,16 +419,9 @@ export default function Consultation() {
   // Asks the speaker, in their language, whether to translate now or keep talking; listens for the answer.
   async function askToConfirm(speaker: Who) {
     const lang = speaker === "patient" ? patient : doctor;
-    let question = ASK[lang.code];
-    let voice = lang.speech;
-    if (!question) {
-      try {
-        question = await translateText(ASK.en, "en", lang.code);
-      } catch {
-        question = ASK.en;
-        voice = "en-IN";
-      }
-    }
+    const p = await prompt("translateOrMore", lang.code);
+    const question = p.text;
+    const voice = findLanguage(p.lang).speech;
     const token = ++askToken.current;
     speakText(question, voice, () => {
       if (askToken.current !== token) return;
@@ -339,6 +479,12 @@ export default function Consultation() {
   function sendTyped(expected?: Who) {
     if (!typed.trim()) return;
     warmAll();
+    const words = typed.trim();
+    if (words.split(/\s+/).length <= 4 && (SAYS.end.test(words) || SAYS.share.test(words))) {
+      void handleCommand(words, expected ?? turn);
+      setTyped("");
+      return;
+    }
     void route(typed.trim(), expected);
     setTyped("");
   }
@@ -456,7 +602,7 @@ export default function Consultation() {
           ) : (
             <div key={index} className={`rounded-2xl p-3 w-[90%] ${line.speaker === "patient" ? "bg-slate-100 self-start" : "bg-teal-50 self-end"}`}>
               <p className="text-xs font-semibold text-slate-600">
-                {line.speaker === "patient" ? `🧑 ${pName} (patient)` : `🩺 ${dName} (doctor)`} · said
+                {line.speaker === "patient" ? `🧑 ${pName} (user)` : `🩺 ${dName} (doctor)`} · said
               </p>
               <p className="text-sm text-slate-600">{line.original}</p>
               {line.confirmedAs && <p className="mt-1 text-xs font-semibold text-orange-800">Doctor confirmed: {line.confirmedAs}</p>}
@@ -473,6 +619,17 @@ export default function Consultation() {
           )
         )}
       </div>
+
+      {endAsk && (
+        <div className="rounded-2xl border-2 border-blue-700 bg-blue-50 p-3 flex flex-col gap-2" role="alert">
+          <p className="font-semibold text-blue-900">Are you still talking?</p>
+          <p className="text-sm text-blue-900">If not, VANISETU will save this conversation and end the session in 1 minute.</p>
+          <div className="flex gap-2">
+            <button onClick={() => { lastActive.current = Date.now(); setEndAsk(false); }} className="flex-1 min-h-[48px] rounded-2xl bg-teal-600 text-white font-semibold">Yes, continue</button>
+            <button onClick={() => void endSession()} className="flex-1 min-h-[48px] rounded-2xl border-2 border-blue-700 text-blue-800 font-semibold">End and save</button>
+          </div>
+        </div>
+      )}
 
       {retry && (
         <button onClick={prepareAndRetry} className="min-h-[56px] w-full rounded-2xl bg-orange-600 text-white text-lg font-semibold">
@@ -497,18 +654,29 @@ export default function Consultation() {
                 <button onClick={sayMore} className="flex-1 min-h-[52px] rounded-2xl border-2 border-teal-600 text-teal-700 font-semibold">+ Say more</button>
                 <button onClick={sayAgain} className="flex-1 min-h-[52px] rounded-2xl border-2 border-slate-400 text-slate-700 font-semibold">↺ Say again</button>
               </div>
+              {captured.speaker === "doctor" && (!data.doctorName || data.doctorName === "Dr. Demo") && (
+                <input
+                  aria-label="Doctor's name"
+                  placeholder="Doctor, your name (optional)"
+                  className="min-h-[44px] w-full rounded-2xl border-2 border-slate-300 px-3"
+                  onBlur={(e) => e.target.value.trim() && setData((prev) => ({ ...prev, doctorName: e.target.value.trim(), doctor: e.target.value.trim() }))}
+                />
+              )}
               <button onClick={wrongPerson} className="text-sm text-slate-600 underline">
                 This was {nameOf(other(captured.speaker))}, not {nameOf(captured.speaker)}
               </button>
             </>
           ) : (
             <>
-              <p className="text-2xl font-bold text-blue-900">🎤 Speak in {speakerLang.name}</p>
+              <p className="text-2xl font-bold text-blue-900">
+                {turn === "patient" ? `🎤 Speak in ${speakerLang.name}` : `🎤 Doctor may respond`}
+              </p>
               <p className="text-slate-700">
                 {turn === "patient"
-                  ? `${pName}, tell the doctor how you are feeling. VANISETU will translate automatically.`
-                  : `${dName}, give your reply. VANISETU will translate it into ${patient.name}.`}
+                  ? `${pName}, tell the healthcare professional how you are feeling. VANISETU will translate automatically.`
+                  : `${dName}, reply in ${doctor.name}. VANISETU will translate it into ${patient.name}.`}
               </p>
+              <p className="text-xs text-slate-500">Say “end” when the conversation is over.</p>
               {phase === "listening" && (
                 <p className="min-h-[48px] w-full rounded-xl bg-slate-50 p-2 text-lg text-blue-900" aria-live="polite">
                   {words || "Listening…"}
@@ -546,7 +714,7 @@ export default function Consultation() {
           Send
         </button>
         <details className="text-sm text-slate-600">
-          <summary className="cursor-pointer">Who said it? (only if VANISETU guesses wrong)</summary>
+          <summary className="cursor-pointer">Incorrect speaker detected? Correct manually</summary>
           <div className="mt-2 flex gap-2">
             <button onClick={() => sendTyped("patient")} disabled={busy || !typed.trim()} className="flex-1 min-h-[48px] rounded-2xl border-2 border-teal-600 text-teal-700 font-semibold disabled:opacity-40">
               {pName} said this
@@ -563,7 +731,7 @@ export default function Consultation() {
         disabled={data.instructions.length === 0}
         className="min-h-[56px] w-full rounded-2xl bg-orange-600 text-white text-lg font-semibold hover:bg-orange-700 disabled:opacity-40"
       >
-        Verify Patient Understanding
+        Verify Understanding
       </button>
 
       {live && patient.code !== doctor.code && (() => {
@@ -589,22 +757,26 @@ export default function Consultation() {
         );
       })()}
 
-      {/* Sample consultation (scripted), clearly separated */}
+      {/* Sample consultation: about 2 minutes, in the languages chosen for this conversation */}
       <div className="rounded-2xl border-2 border-dashed border-yellow-500 bg-yellow-50 p-3 flex flex-col gap-2">
-        <p className="text-xs font-bold text-yellow-900">TRY A SAMPLE CONSULTATION · works offline</p>
-        <div className="flex gap-2">
-          <button onClick={() => sampleLine("patient", PATIENT_SENTENCE)} disabled={busy} className="flex-1 min-h-[48px] rounded-2xl border-2 border-teal-600 bg-white text-teal-700 font-semibold disabled:opacity-50">
-            1. Patient line
-          </button>
-          <button onClick={() => sampleLine("doctor", DOCTOR_SENTENCE)} disabled={busy} className="flex-1 min-h-[48px] rounded-2xl border-2 border-blue-700 bg-white text-blue-800 font-semibold disabled:opacity-50">
-            2. Doctor line
-          </button>
-        </div>
+        <p className="text-xs font-bold text-yellow-900">🏥 TRY A SAMPLE CONSULTATION · about 2 minutes</p>
+        <p className="text-xs text-yellow-900">A realistic fever consultation, shown in {patient.name} and {doctor.name}.</p>
+        <button onClick={() => void playSample()} disabled={sampleState === "preparing" || phase !== "idle"}
+          className="min-h-[48px] rounded-2xl border-2 border-yellow-600 bg-white font-semibold text-yellow-900 disabled:opacity-50">
+          {sampleState === "off" ? "▶ Play sample consultation" : sampleState === "preparing" ? `Preparing ${patient.name} ↔ ${doctor.name}…` : "■ Stop sample"}
+        </button>
+        <details className="text-xs text-yellow-900">
+          <summary className="cursor-pointer">Single sample lines (quick test)</summary>
+          <div className="mt-2 flex gap-2">
+            <button onClick={() => sampleLine("patient", PATIENT_SENTENCE)} disabled={busy} className="flex-1 min-h-[44px] rounded-2xl border-2 border-teal-600 bg-white text-teal-700 font-semibold disabled:opacity-50">User line</button>
+            <button onClick={() => sampleLine("doctor", DOCTOR_SENTENCE)} disabled={busy} className="flex-1 min-h-[44px] rounded-2xl border-2 border-blue-700 bg-white text-blue-800 font-semibold disabled:opacity-50">Doctor line</button>
+          </div>
+        </details>
       </div>
 
       {data.turns.length > 0 && (
-        <button onClick={() => navigate("/summary")} className="text-sm text-slate-600 underline">
-          Finish without verifying understanding
+        <button onClick={() => void endSession()} className="min-h-[48px] w-full rounded-2xl border-2 border-slate-500 text-slate-700 font-semibold">
+          End conversation (saved automatically)
         </button>
       )}
 
@@ -612,8 +784,8 @@ export default function Consultation() {
       {pending && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-[380px] rounded-2xl bg-white p-6 flex flex-col gap-4">
-            <h2 className="text-xl font-bold text-blue-900">Safety check · for the doctor</h2>
-            <p className="text-sm text-slate-600">{pName} sees: “Please wait, the doctor is confirming the instructions.”</p>
+            <h2 className="text-xl font-bold text-blue-900">Quick check with the doctor</h2>
+            <p className="text-sm text-slate-600">Before I translate, please confirm. {pName} sees: “Please wait, the doctor is confirming.”</p>
             <p className="text-slate-600 text-sm">Heard: “{pending.original}”</p>
             {pending.kind === "scripted" ? (
               <>
