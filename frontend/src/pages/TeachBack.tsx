@@ -8,6 +8,7 @@ import { findLanguage } from "../languages";
 import { translateText, warmUp } from "../translator";
 import { compareFacts, extractFacts, isOnlyYes } from "../safety";
 import { detectLanguage } from "../detector";
+import { verificationRows } from "../statusInfo";
 
 export default function TeachBack() {
   const navigate = useNavigate();
@@ -122,11 +123,11 @@ export default function TeachBack() {
   const canAnswer = asked && (result === null || (result === "Mismatch" && explained));
 
   return (
-    <PageShell title="Teach-back" back="/consult" backLabel="Back to Consultation" step={2}>
+    <PageShell title="Verify Patient Understanding" back="/consult" backLabel="Back to Consultation" step={2}>
       <div className="rounded-2xl bg-blue-50 p-4">
         <p className="text-sm text-slate-600">Doctor's instruction (in {patient.name})</p>
         <p className="text-lg font-semibold text-blue-900">{instruction}</p>
-        <button onClick={() => speakText(instruction, patient.speech)} className="mt-2 min-h-[44px] rounded-2xl bg-white border-2 border-blue-700 px-4 font-semibold text-blue-800">
+        <button onClick={() => speakText(instruction, patient.speech, undefined, current.doctorGender ?? "unknown")} className="mt-2 min-h-[44px] rounded-2xl bg-white border-2 border-blue-700 px-4 font-semibold text-blue-800">
           🔊 Play instruction to the patient
         </button>
       </div>
@@ -185,9 +186,16 @@ export default function TeachBack() {
 
       {result === "Mismatch" && (
         <div className="rounded-2xl border-2 border-orange-500 bg-orange-50 p-4 flex flex-col gap-2" aria-live="polite">
-          <p className="text-xl font-bold text-orange-700">⚠ Mismatch</p>
+          <p className="text-xl font-bold text-orange-700">⚠ Clarification needed</p>
           <p><span className="font-semibold">Expected:</span> {expectedLabel}</p>
           <p><span className="font-semibold">Patient:</span> {answer}</p>
+          {useFacts && (
+            <ul className="text-sm">
+              {verificationRows(expectedFacts, missed).map((r) => (
+                <li key={r.label + r.value}>{r.ok ? "✅" : "❌"} {r.label}: {r.value}</li>
+              ))}
+            </ul>
+          )}
           {missed.length > 0 && <p><span className="font-semibold">Missed:</span> {missed.map((m) => m.split(": ")[1] ?? m).join(", ")}</p>}
           {attempt >= 3 && (
             <p className="rounded-xl bg-red-50 border border-red-300 p-2 text-sm text-red-800">
@@ -208,7 +216,7 @@ export default function TeachBack() {
 
       {result === "Understood" && (
         <div className="rounded-2xl border-2 border-green-600 bg-green-50 p-4" aria-live="polite">
-          <p className="text-xl font-bold text-green-700">✓ Understood</p>
+          <p className="text-xl font-bold text-green-700">✅ Understanding verified</p>
           <p className="text-slate-700">Patient said: {answer}</p>
         </div>
       )}

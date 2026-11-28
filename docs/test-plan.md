@@ -17,6 +17,11 @@
 | T09 | Live/Wispr | Dictate with Wispr Flow "Take one tablet twice daily after food for five days" → Doctor said this | Safety check with chips: dose 1 tablet, 2 times a day, after food, 5 days | |
 | T10 | Live | Yes, these are correct | Translated into patient language, "Confirmed: …" line | |
 | T11 | Live | Type "Please drink water" → Doctor said this | Translated directly (no risky details) | |
+| T12a | Voice | Tap to speak, say a Hindi sentence, stop talking | Words appear live; after ~2.5 s "Ravi said: …" + spoken question "क्या मैं इसका अनुवाद करूँ…" | |
+| T12b | Voice | Answer "haan" by voice | Translates without tapping | |
+| T12c | Voice | Tap + Say more, add a sentence | Both parts joined, then Translate | |
+| T12d | Voice | Doctor replies in English | Hindi translation shown and read aloud | |
+| T12e | Auto-save | Close the tab mid-consultation, reopen | Home shows "Unfinished consultation – Continue" | |
 | T12 | Mic | Tap and speak (Patient, Hindi), speak a sentence | Button turns red while listening, stops by itself, text translated; next turn shows Doctor | |
 | T13 | Mic | Tap and speak, stay silent, or tap ■ Stop listening | "I didn't hear anything…" message; status back to Ready (never stuck) | |
 | T13b | Mic | Switch to doctor / patient | Next-to-speak card and listening language change | |

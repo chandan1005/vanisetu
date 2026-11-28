@@ -5,6 +5,7 @@ import type { Consultation, TeachBackAttempt, Turn } from "./types";
 import { findLanguage } from "./languages";
 
 type Sample = {
+  name: string;
   date: string;
   time: string;
   patientLang: string;
@@ -33,6 +34,8 @@ function build(s: Sample): Consultation {
     patientLang: p.code,
     doctorLang: "en",
     patientAuto: true,
+    patientName: s.name,
+    doctorName: "Dr. Demo",
     symptoms: s.symptoms,
     instructions: s.instructions,
     expectedUnderstanding: s.facts.length ? "live" : "",
@@ -60,6 +63,7 @@ const DH = "Sample District Hospital OPD (demo sample)";
 const SAMPLES: Sample[] = [
   {
     // 1. Low risk: Kannada-speaking construction worker understands first time.
+    name: "Manjunath",
     date: "2026-11-25", time: "09:40", patientLang: "kn", facility: PHC,
     symptoms: ["I have had fever for three days and body pain"],
     instructions: ["ಪ್ಯಾರಸಿಟಮಾಲ್ ಒಂದು ಮಾತ್ರೆ, ದಿನಕ್ಕೆ ಎರಡು ಬಾರಿ ಊಟದ ನಂತರ, ಮೂರು ದಿನ ತೆಗೆದುಕೊಳ್ಳಿ"],
@@ -75,6 +79,7 @@ const SAMPLES: Sample[] = [
   },
   {
     // 2. Medium risk: Odia-speaking worker gets the frequency wrong, understands after re-explaining.
+    name: "Bikash",
     date: "2026-11-25", time: "11:15", patientLang: "or", facility: PHC,
     symptoms: ["My stomach hurts and I have had loose motions for two days"],
     instructions: ["ପ୍ରତି ଥର ଝାଡ଼ା ପରେ ORS ପିଅନ୍ତୁ। ମେଟ୍ରୋନିଡାଜୋଲ୍ ଗୋଟିଏ ଟାବଲେଟ୍, ଦିନକୁ ତିନି ଥର ଖାଇବା ପରେ, ପାଞ୍ଚ ଦିନ ନିଅନ୍ତୁ।"],
@@ -93,6 +98,7 @@ const SAMPLES: Sample[] = [
   },
   {
     // 3. High risk: elderly Hindi-speaking patient confuses insulin units with ml.
+    name: "Kamla Devi",
     date: "2026-11-26", time: "10:05", patientLang: "hi", facility: DH,
     symptoms: ["I have diabetes; the doctor told me to take insulin"],
     instructions: ["हर दिन नाश्ते से पहले इंसुलिन की 10 यूनिट का इंजेक्शन लें"],
@@ -110,6 +116,7 @@ const SAMPLES: Sample[] = [
   },
   {
     // 4. Medium risk: Telugu-speaking patient leaves before teach-back (not checked).
+    name: "Lakshmi",
     date: "2026-11-27", time: "15:30", patientLang: "te", facility: PHC,
     symptoms: ["I have had a cough for a week"],
     instructions: ["రాత్రి 10 ml దగ్గు సిరప్ ఐదు రోజులు తీసుకోండి. తీసుకున్న తర్వాత వాహనం నడపవద్దు."],
@@ -125,6 +132,7 @@ const SAMPLES: Sample[] = [
   },
   {
     // 5. Urgent words: Tamil-speaking patient describes chest pain; the doctor is alerted.
+    name: "Murugan",
     date: "2026-11-27", time: "18:10", patientLang: "ta", facility: DH,
     symptoms: ["I have chest pain and cannot breathe"],
     instructions: [],
@@ -141,6 +149,7 @@ const SAMPLES: Sample[] = [
   },
   {
     // 6. Medium risk: patient first only says "yes"; VANISETU asks for a real repeat.
+    name: "Ravi",
     date: "2026-11-28", time: "09:20", patientLang: "hi", facility: PHC,
     symptoms: ["I have had fever for three days"],
     instructions: ["एक गोली दिन में दो बार, भोजन के बाद लें"],

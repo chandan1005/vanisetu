@@ -86,5 +86,16 @@ Voice consultation prototype: patient and doctor speak different languages; conf
 - [x] Notice when voice input isn't available (non-Chrome browsers)
 - [x] PROTOTYPE banner now stays visible while scrolling
 
+## End-user voice redesign (29 Nov)
+- [x] Doctor → patient translation never falls back to English silently; "Prepare … and translate" retry instead
+- [x] Natural listening: waits for speech, live words, ends after ~2.5 s silence; asks "Shall I translate or say more?" aloud in the speaker's language; voice or button answer
+- [x] No Patient/Doctor switch buttons: names asked once (Home), speaker confirmed on the card ("This was Dr. Demo, not Ravi"); doctor language auto-detected too
+- [x] Reply voice matches speaker gender (pitch estimate; best effort, depends on installed voices)
+- [x] Patient language defaults to Hindi; switches automatically
+- [x] Everything auto-saved: resume card on Home, summary saves itself, new consultation saves the old one
+- [x] "Doctor confirmed: …" shown on bubbles; back-translation check warns if a number may have changed
+- [x] Wording: "🎤 Speak in Hindi", "Verify Patient Understanding", "Try a sample consultation", "Understanding verified / Clarification needed / Patient did not understand", instruction verification checklist (Dose / How often / Food timing / Duration)
+- [x] Supported languages listed on Home; sample consultations show patient names
+
 ## Last session
 Added language picker, live on-device translation, live safety check and live teach-back, Wispr Flow docs. Scripted and live flows tested end to end.

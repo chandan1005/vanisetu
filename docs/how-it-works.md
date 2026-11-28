@@ -3,7 +3,7 @@
 Read this before the demo so you can explain each screen and answer judges.
 
 ## Flow 1 – Start
-1. **Home**: the doctor sets **Doctor speaks** once (default English). **Patient speaks** defaults to **Detect automatically**, so the patient never chooses anything.
+1. **Home**: the doctor sets up once: patient name (optional), patient language (default **Hindi**; switches automatically), doctor name and doctor language (default English).
 2. The Home screen shows two status lines:
    - "AI key not set: using scripted demo lines" (Round 2 rule: no keys).
    - "Live translation: available" (recent desktop Chrome) or "not available" (other browsers).
@@ -20,29 +20,21 @@ The demo lines themselves are fixed: a Hindi patient sentence and an English doc
 3. Choose **1 tablet, two times a day (after food)** → "AI translation (confirmed): Take one tablet two times a day, after food" + "Confirmed: 1 tablet, two times a day (after food)". Read aloud to the patient.
 4. **Repeat** closes the popup without translating (doctor speaks again).
 
-## Flow 3 – Live speech (real users)
-Works in recent desktop Chrome. Each bubble is labelled "live" or "demo".
-VANISETU works out **who spoke** and **which language** by itself:
-- **Language:** Indian scripts (Kannada, Telugu, Tamil, Malayalam, Gujarati, Punjabi, Odia, Bengali, Devanagari) are recognised from the letters, instantly and offline. English and other Latin text uses Chrome's on-device Language Detector when available.
-- **Who:** if the sentence is in the doctor's language, the doctor spoke; any other language is the patient. When the patient switches language (for example Kannada, then Telugu), the app shows "Patient language detected: Telugu" and replies in Telugu from then on.
-- **Reply:** every translation goes to the other person's language and is read aloud in that language.
+## Flow 3 – Speaking naturally (real users)
+The doctor holds the phone; the patient only speaks.
+1. The big card says **🎤 Speak in Hindi** – *"Ravi, tell the doctor how you are feeling. VANISETU will translate automatically."* Tap **Tap to speak**.
+2. VANISETU **waits for the person to start**, shows their words live while they talk, and finishes after about 2½ seconds of silence (or **■ Done speaking**).
+3. It shows **"Ravi said: …"** and **asks aloud in their language**: *"क्या मैं इसका अनुवाद करूँ? या आप कुछ और कहना चाहते हैं?"* The person can answer by voice ("haan" → translate, "aur/nahi" → keep talking) or tap **✓ Translate**, **+ Say more** or **↺ Say again**.
+4. The translation appears for the other person and is **read aloud in their language**, in a voice that matches the speaker (male/female estimated from voice pitch).
+5. The card then invites the other person: **"🎤 Speak in English – Dr. Demo, give your reply. VANISETU will translate it into Hindi."** No "switch" buttons: if VANISETU guessed the wrong person, tap **"This was Dr. Demo, not Ravi"** on the confirmation card.
 
-Speaking uses **one big button** and **automatic turns**, so the patient (often elderly or unable to read) only has to speak.
-1. The card shows **Next to speak: 🧑 Patient · हिन्दी**. Tap **🎙 Tap and speak**. The button turns red (**■ Stop listening**). Listening stops by itself when the person stops talking, after 12 seconds, or when you tap Stop.
-2. The patient's words are translated on-device into the doctor's language, shown and read aloud. The English version is saved as a symptom. The turn passes to **🩺 Doctor** automatically.
-3. The doctor taps the same button and speaks (or dictates with Wispr Flow into the text field + **Doctor said this**). The sentence is translated to English and checked by `safety.ts`. The turn passes back to the patient.
-4. If the wrong person is shown, tap **Switch to doctor / Switch to patient**. Nobody needs to pick languages during the consultation: they were set once on Home.
-   - If it has a **dose, frequency, time, food timing, duration or warning**, the **Safety check** shows the heard sentence, the English version, and orange chips such as "dose: 1 tablet", "frequency: 2 times a day", "duration: 5 days". The doctor taps **Yes, these are correct** (or **Repeat**).
-   - Only then is it translated into the patient's language and read aloud.
-   - Sentences without risky details are translated straight away.
-3. If anything fails (no Translator, unsupported pair, pack still downloading, timeout), VANISETU shows the original words and "Not translated: … Use the demo buttons, or ask staff to help." It never guesses.
+**Who and which language:** the doctor's language means the doctor and the patient's language means the patient. If someone speaks a new language, VANISETU says "Ravi is speaking Kannada. VANISETU will use Kannada from now on." This works for the doctor too.
 
-**Limits of automatic detection (say this honestly):**
-- The **microphone** must be told a language before it listens. It listens in the doctor's language on the doctor's turn and in the patient's last detected language on the patient's turn (Hindi at first). If a new patient speaks another language, the first sentence may be heard wrongly; type or dictate one sentence in their language (Wispr Flow detects many languages), and from then on the mic uses the detected language.
-- **Typed or dictated text** in any supported script is detected exactly. Romanised text ("mujhe bukhar hai") looks like English; use "Patient said this" for it.
-- If a new language pack needs downloading, an orange **Prepare … and translate** button appears; one tap downloads it and translates the sentence.
+**Safety for doctor instructions:** doses, frequency, food timing, duration and warnings must be confirmed by the doctor before translating. The bubble shows **"Doctor confirmed: 1 tablet, two times a day (after food)"**, so nothing is inferred silently. After translating, VANISETU **translates the patient's version back to English** and warns if a number or detail may have changed.
 
-**Will it translate when a real user speaks?** Yes, in recent desktop Chrome with live translation available: the mic hears the language you picked, and Chrome translates on the device. On phones or other browsers, the mic may work but live translation may not; then use the demo lines.
+**Never English by mistake:** if a translation can't be made yet, VANISETU shows "Not translated yet" and an orange **Prepare Hindi and translate** button – it never shows the patient English instead.
+
+**Saved automatically:** every sentence is saved on the device immediately. If the app is closed or the phone switches off, Home shows **"Unfinished consultation with Ravi – Continue"**. Starting a new consultation saves the old one to history first. The summary saves itself.
 
 ## Flow 4 – Teach-back
 1. **Check understanding** (enabled after a confirmed instruction) → shows the instruction in the patient's language.

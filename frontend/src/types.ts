@@ -6,6 +6,7 @@ export type Turn = {
   translation: string;
   confirmed?: boolean;
   live?: boolean;
+  confirmedAs?: string;
   time: string;
 };
 
@@ -31,6 +32,11 @@ export type Consultation = {
   doctorLanguage: string;
   patientLang?: string;
   patientAuto?: boolean;
+  patientName?: string;
+  doctorName?: string;
+  patientGender?: "female" | "male" | "unknown";
+  doctorGender?: "female" | "male" | "unknown";
+  savedId?: string;
   doctorLang?: string;
   liveFacts?: string[];
   urgent?: string[];

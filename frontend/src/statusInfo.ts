@@ -4,17 +4,17 @@ import type { Consultation } from "./types";
 
 export const STATUS_INFO: Record<Consultation["status"], { label: string; help: string; badge: string }> = {
   Verified: {
-    label: "Understood ✓",
+    label: "✅ Understanding verified",
     help: "The patient repeated the instructions correctly.",
     badge: "bg-green-100 text-green-800",
   },
   Mismatch: {
-    label: "Needs re-explaining",
+    label: "❌ Patient did not understand",
     help: "The patient's last answer did not match the instructions. Explain again and check understanding before the patient leaves.",
     badge: "bg-orange-100 text-orange-800",
   },
   "Not checked": {
-    label: "Not checked",
+    label: "⚪ Not checked",
     help: "Understanding was not checked in this consultation.",
     badge: "bg-slate-100 text-slate-700",
   },
@@ -48,9 +48,9 @@ export function communicationRisk(c: Consultation): Risk {
     return { level: "High", dot: "🔴", badge: "bg-red-100 text-red-800", text: "Instructions may not have been understood. Next step: explain again before the patient leaves; consider a human interpreter or a family member who speaks the language." };
   }
   if (tb.attempts > 1) {
-    return { level: "Medium", dot: "🟡", badge: "bg-yellow-100 text-yellow-900", text: "Understood after re-explaining. Next step: consider repeating the most important instruction once more." };
+    return { level: "Medium", dot: "🟡", badge: "bg-yellow-100 text-yellow-900", text: "⚠ Clarification needed: understood after re-explaining. Next step: review the medicine timing once more." };
   }
-  return { level: "Low", dot: "🟢", badge: "bg-green-100 text-green-800", text: "Patient repeated the instructions correctly the first time. No further action needed." };
+  return { level: "Low", dot: "🟢", badge: "bg-green-100 text-green-800", text: "Understanding verified the first time. No further action needed." };
 }
 
 // "3 of 4 details repeated correctly" for the last answer.
@@ -70,4 +70,21 @@ export function formatDate(iso: string): string {
 // "Consultation #005" from "C005".
 export function consultationTitle(id: string): string {
   return id.startsWith("C") ? `Consultation #${id.slice(1)}` : "Consultation";
+}
+
+// One row per instruction detail for the "Instruction verification" checklist.
+const CATEGORY: Record<string, string> = {
+  dose: "Dose quantity",
+  frequency: "How often",
+  food: "Food timing",
+  duration: "Duration",
+  warning: "Warning",
+};
+export function verificationRows(expected: string[] = [], missed: string[] = []): { label: string; value: string; ok: boolean }[] {
+  return expected
+    .filter((f) => !f.startsWith("time:"))
+    .map((f) => {
+      const [kind, value = f] = f.split(": ");
+      return { label: CATEGORY[kind] ?? "Detail", value, ok: !missed.includes(f) };
+    });
 }

@@ -41,6 +41,20 @@ export function saveConsultation(c: Consultation): Consultation {
   return next;
 }
 
+// Saves or updates a consultation automatically. The first save gives it an id; later saves update it.
+export function upsertConsultation(c: Consultation): Consultation {
+  const list = listConsultations();
+  if (c.savedId && list.some((x) => x.id === c.savedId)) {
+    const updated = { ...c, id: c.savedId };
+    write(LIST_KEY, list.map((x) => (x.id === c.savedId ? updated : x)));
+    return updated;
+  }
+  const saved = saveConsultation(c);
+  const withId = { ...saved, savedId: saved.id };
+  write(LIST_KEY, listConsultations().map((x) => (x.id === saved.id ? withId : x)));
+  return withId;
+}
+
 // Deletes every saved consultation (used by the demo reset button).
 export function clearAll(): void {
   try {
@@ -69,22 +83,25 @@ export function clearCurrent(): void {
 }
 
 // Creates an empty consultation with the fictional demo details.
-export function newConsultation(patientLang = "auto", doctorLang = "en"): Consultation {
+export function newConsultation(patientLang = "hi", doctorLang = "en", names: { patient?: string; doctor?: string } = {}): Consultation {
   const now = new Date();
   const auto = patientLang === "auto";
+  void auto;
   // In auto mode the patient's language is learned from their first sentence (Hindi until then).
   const p = findLanguage(auto ? "hi" : patientLang);
   const d = findLanguage(doctorLang);
   return {
     id: "draft",
     facility: "Sample Government PHC, Bengaluru (demo)",
-    doctor: "Dr. Demo",
+    doctor: names.doctor?.trim() || "Dr. Demo",
     date: now.toISOString().slice(0, 10),
     time: now.toTimeString().slice(0, 5),
     patientLanguage: p.name,
     doctorLanguage: d.name,
     patientLang: p.code,
-    patientAuto: auto,
+    patientAuto: true,
+    patientName: names.patient?.trim() || "",
+    doctorName: names.doctor?.trim() || "Dr. Demo",
     doctorLang: d.code,
     symptoms: [],
     instructions: [],

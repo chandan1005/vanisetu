@@ -1,5 +1,5 @@
 import type { Consultation } from "../types";
-import { STATUS_INFO, communicationRisk, flagReasons, understandingScore } from "../statusInfo";
+import { STATUS_INFO, communicationRisk, flagReasons, understandingScore, verificationRows } from "../statusInfo";
 
 // Shows how well the patient understood: status, communication risk, score, reasons and a timeline.
 export default function Outcome({ c, saved }: { c: Consultation; saved: boolean }) {
@@ -25,6 +25,16 @@ export default function Outcome({ c, saved }: { c: Consultation; saved: boolean 
         </div>
         <p className="text-sm text-slate-700">{info.help}</p>
         {score && <p className="text-sm text-slate-700">{score}</p>}
+        {(c.liveFacts?.length ?? 0) > 0 && history.length > 0 && (
+          <div className="mt-1">
+            <p className="text-sm font-semibold text-blue-900">Instruction verification (last answer)</p>
+            <ul className="text-sm">
+              {verificationRows(c.liveFacts, c.teachBack.missed).map((r) => (
+                <li key={r.label + r.value}>{r.ok ? "✅" : "❌"} {r.label}: {r.value}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="flex items-center gap-2 flex-wrap pt-1">
           <h2 className="font-semibold text-blue-900">Communication risk</h2>
           <span className={`rounded-full px-3 py-1 text-sm font-semibold ${risk.badge}`}>{risk.dot} {risk.level}</span>

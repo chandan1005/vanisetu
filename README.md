@@ -11,7 +11,9 @@ A patient and a doctor who speak different languages talk through one phone or l
 - shows the original words next to an **AI translation**,
 - **confirms risky details before translating** (dose, how often, how long, warnings),
 - runs a **teach-back check**: the patient repeats the instruction, and the app shows **Mismatch** or **Understood**,
-- saves each consultation and **replays** the summary and instructions aloud.
+- **listens naturally**: waits for the person to speak, then asks in their language "Shall I translate, or is there more?" (answer by voice or button),
+- reads translations aloud in a voice that **matches the speaker** (male/female, estimated from pitch),
+- **saves everything automatically** (resume after closing the app) and **replays** the summary and instructions aloud.
 
 > Prototype: all data is **fictional**. VANISETU does not diagnose or give medical advice. It only carries what people said.
 

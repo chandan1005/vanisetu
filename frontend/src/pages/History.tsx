@@ -14,9 +14,9 @@ function alreadySeeded() {
 import { STATUS_INFO, communicationRisk, consultationTitle, formatDate } from "../statusInfo";
 
 export default function History() {
-  // First visit: show the six sample consultations so judges see every outcome straight away.
+  // First visit: add the six sample consultations so judges see every outcome straight away.
   const [items, setItems] = useState(() => {
-    if (listConsultations().length === 0 && !alreadySeeded()) {
+    if (!alreadySeeded()) {
       sampleConsultations().forEach((c) => saveConsultation(c));
       markSeeded();
     }
@@ -46,7 +46,7 @@ export default function History() {
         <ul className="flex flex-col gap-3">
           {items.map((c) => (
             <li key={c.id} className="rounded-2xl border border-slate-200 p-4 flex flex-col gap-1">
-              <p className="font-semibold text-blue-900">{consultationTitle(c.id)}</p>
+              <p className="font-semibold text-blue-900">{consultationTitle(c.id)}{c.patientName ? ` · ${c.patientName}` : ""}</p>
               <p className="text-sm text-slate-700">{c.facility}</p>
               <p className="text-sm text-slate-600">{formatDate(c.date)}, {c.time} · {c.patientLanguage} ↔ {c.doctorLanguage}</p>
               <p className="text-sm">{communicationRisk(c).dot} Communication risk: {communicationRisk(c).level}</p>
