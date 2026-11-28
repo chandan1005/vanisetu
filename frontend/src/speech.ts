@@ -19,10 +19,20 @@ function pickVoice(lang: string, gender: Gender): SpeechSynthesisVoice | undefin
 }
 
 // Reads text aloud. If no voice of the right gender exists, the pitch is adjusted instead.
-export function speakText(text: string, lang = "en-IN", onEnd?: () => void, gender: Gender = "unknown"): boolean {
+// How to say the product name in each language (TTS otherwise spells it oddly).
+const NAME_SAID: Record<string, string> = {
+  en: "Vaani Setu", hi: "वाणी सेतु", mr: "वाणी सेतू", kn: "ವಾಣಿ ಸೇತು", ta: "வாணி சேது", te: "వాణి సేతు",
+  bn: "বাণী সেতু", ml: "വാണി സേതു", gu: "વાણી સેતુ", pa: "ਵਾਣੀ ਸੇਤੂ", or: "ବାଣୀ ସେତୁ",
+};
+export function speakable(text: string, lang: string): string {
+  const said = NAME_SAID[lang.split("-")[0]] ?? NAME_SAID.en;
+  return text.replace(/VANISETU|Vanisetu|वाणीसेतु/g, said);
+}
+
+export function speakText(text: string, lang = "en-IN", onEnd?: () => void, gender: Gender = "unknown", queue = false): boolean {
   if (!("speechSynthesis" in window)) return false;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
+  if (!queue) window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(speakable(text, lang));
   utterance.lang = lang;
   utterance.rate = 0.85; // a little slower for elderly listeners
   const voice = pickVoice(lang, gender);
@@ -142,7 +152,7 @@ export type CaptureSession = { result: Promise<Capture>; stop: () => void };
 export function captureSpeech(
   lang: string,
   onWords: (text: string) => void,
-  { onHint = (_hint: string) => undefined as void, silenceMs = 8000, noSpeechMs = 20000, maxMs = 90000 } = {}
+  { onHint = (_hint: string) => undefined as void, silenceMs = 15000, noSpeechMs = 25000, maxMs = 120000, hintAfterMs = 4000 } = {}
 ): CaptureSession {
   const Recognition = recognitionClass();
   if (!Recognition) return { result: Promise.reject(new Error("Speech recognition is not available.")), stop: () => undefined };
@@ -211,11 +221,11 @@ export function captureSpeech(
     if (now - started > maxMs) return stop();
     if (!heard) {
       if (now - started > noSpeechMs) return stop();
-      if (now - started > 10000) onHint("I am listening. Please speak.");
+      if (now - started > 8000) onHint("I'm listening. Please speak.");
     } else {
       const quiet = now - lastWords;
       if (quiet > silenceMs) return stop();
-      if (quiet > 4000) onHint("Still listening… say more, or I will continue in a moment.");
+      if (quiet > hintAfterMs) onHint("I'm listening. Please continue – or tap “Done speaking”.");
     }
   }, 500);
 

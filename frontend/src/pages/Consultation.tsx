@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageShell from "../components/PageShell";
 import { matchUtterance, needsClarification, translateToPatient, expectedFor, factsFor } from "../mockAI";
-import { getCurrent, newConsultation, setCurrent, upsertConsultation } from "../storage";
+import { clearCurrent, deleteConsultation, getCurrent, newConsultation, setCurrent, upsertConsultation } from "../storage";
 import { canListen, captureSpeech, speakText, startListening, stopSpeaking, type CaptureSession, type Gender } from "../speech";
 import { findLanguage } from "../languages";
 import { getProgress, liveTranslationSupported, onProgress, translateText, warmUp } from "../translator";
@@ -88,7 +88,7 @@ export default function Consultation() {
     const save = () => {
       const d = dataRef.current;
       if (d.turns.length === 0) return;
-      const id = upsertConsultation(d).id;
+      const id = upsertConsultation(d, { draft: true }).id; // safety copy, marked "not confirmed"
       dataRef.current = { ...d, savedId: id };
       setCurrent(dataRef.current);
       setData((prev) => ({ ...prev, savedId: id }));
@@ -269,22 +269,58 @@ export default function Consultation() {
   const ended = useRef(false);
   useEffect(() => { lastActive.current = Date.now(); setEndAsk(false); }, [data.turns.length, phase, pending]);
 
-  // Saves (the summary page saves automatically) and closes the session.
+  // Ending asks first: "Would you like to save this conversation?" (Save / Don't save, by voice or tap).
+  const [saveAsk, setSaveAsk] = useState(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   async function endSession() {
     if (ended.current) return;
-    ended.current = true;
     if (dataRef.current.turns.length === 0) {
+      ended.current = true;
       navigate("/");
       return;
     }
-    const savedNow = upsertConsultation(dataRef.current);
-    dataRef.current = { ...dataRef.current, savedId: savedNow.id };
-    setCurrent(dataRef.current);
+    if (saveTimer.current) return; // already asking
     session.current?.stop();
     cancelAnswer();
-    const p = await prompt("ended", dataRef.current.patientLang ?? "hi");
-    speakText(p.text, findLanguage(p.lang).speech);
-    navigate("/summary");
+    setSaveAsk(true);
+    const code = dataRef.current.patientLang ?? "hi";
+    const p = await prompt("saveAsk", code);
+    speakText(p.text, findLanguage(p.lang).speech, () => {
+      const answer = startListening(findLanguage(code).speech, 12000);
+      answerRef.current = answer;
+      answer.result
+        .then((reply) => {
+          if (SAYS.discard.test(reply)) void finishSession(false);
+          else if (SAYS.save.test(reply)) void finishSession(true);
+        })
+        .catch(() => undefined);
+    });
+    // No answer within a minute: keep the conversation (safer than losing it).
+    saveTimer.current = setTimeout(() => void finishSession(true), 60000);
+  }
+
+  async function finishSession(keep: boolean) {
+    if (ended.current) return;
+    ended.current = true;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    cancelAnswer();
+    setSaveAsk(false);
+    const code = dataRef.current.patientLang ?? "hi";
+    if (keep) {
+      const savedNow = upsertConsultation(dataRef.current);
+      dataRef.current = { ...dataRef.current, savedId: savedNow.id };
+      setCurrent(dataRef.current);
+      const p = await prompt("saved", code);
+      speakText(p.text, findLanguage(p.lang).speech);
+      navigate("/summary");
+    } else {
+      if (dataRef.current.savedId) deleteConsultation(dataRef.current.savedId);
+      clearCurrent();
+      const p = await prompt("discarded", code);
+      speakText(p.text, findLanguage(p.lang).speech);
+      navigate("/");
+    }
   }
 
   // After 60 s of silence: ask if they are still talking; after another 60 s: save and end.
@@ -320,15 +356,32 @@ export default function Consultation() {
 
   // ---------- Sample consultation (about 2 minutes, in the chosen languages) ----------
   const sampleRunning = useRef(false);
-  const [sampleState, setSampleState] = useState<"off" | "preparing" | "playing">("off");
+  const samplePaused = useRef(false);
+  const [sampleState, setSampleState] = useState<"off" | "preparing" | "playing" | "paused">("off");
+
+  function pauseSample() {
+    samplePaused.current = true;
+    if ("speechSynthesis" in window) window.speechSynthesis.pause();
+    setSampleState("paused");
+  }
+  function resumeSample() {
+    samplePaused.current = false;
+    if ("speechSynthesis" in window) window.speechSynthesis.resume();
+    setSampleState("playing");
+  }
+  function stopSample() {
+    sampleRunning.current = false;
+    samplePaused.current = false;
+    stopSpeaking();
+    setSampleState("off");
+  }
+  // Waits while the sample is paused (keeps the exact position).
+  async function whilePaused() {
+    while (samplePaused.current && sampleRunning.current) await new Promise((r) => setTimeout(r, 300));
+  }
 
   async function playSample() {
-    if (sampleRunning.current) {
-      sampleRunning.current = false;
-      stopSpeaking();
-      setSampleState("off");
-      return;
-    }
+    if (sampleRunning.current) return;
     warmAll();
     sampleRunning.current = true;
     setSampleState("preparing");
@@ -357,6 +410,7 @@ export default function Consultation() {
     }
     setSampleState("playing");
     for (const { l, said, heard } of lines) {
+      await whilePaused();
       if (!sampleRunning.current) break;
       if (l.who === "system") {
         addTurns([sys(l.en)]);
@@ -386,10 +440,17 @@ export default function Consultation() {
         );
       }
       const listener = l.who === "patient" ? dCode : pCode;
+      // Wait for the line to be spoken (paused time doesn't count).
       await new Promise<void>((resolve) => {
-        const done = setTimeout(resolve, 9000);
-        const ok = speakText(heard as string, findLanguage(listener).speech, () => { clearTimeout(done); setTimeout(resolve, 700); });
-        if (!ok) { clearTimeout(done); setTimeout(resolve, 3500); }
+        let finished = false;
+        const end = () => { if (!finished) { finished = true; clearInterval(poll); setTimeout(resolve, 700); } };
+        const startedAt = Date.now();
+        const ok = speakText(heard as string, findLanguage(listener).speech, end);
+        const poll = setInterval(() => {
+          if (!sampleRunning.current) end();
+          else if (!samplePaused.current && !window.speechSynthesis?.speaking && Date.now() - startedAt > 1500) end();
+        }, 400);
+        if (!ok) setTimeout(end, 3500);
       });
     }
     const finished = sampleRunning.current;
@@ -650,6 +711,18 @@ export default function Consultation() {
         )}
       </div>
 
+      {saveAsk && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-[360px] rounded-2xl bg-white p-6 flex flex-col gap-3">
+            <h2 className="text-xl font-bold text-blue-900">Would you like to save this conversation?</h2>
+            <p className="text-slate-700">You can say “save” or “don't save”. If nobody answers, it will be saved in 1 minute.</p>
+            <button onClick={() => void finishSession(true)} className="min-h-[56px] rounded-2xl bg-teal-600 text-white text-lg font-semibold">💾 Save</button>
+            <button onClick={() => void finishSession(false)} className="min-h-[56px] rounded-2xl border-2 border-red-300 text-red-700 text-lg font-semibold">Don't save</button>
+            <button onClick={() => { if (saveTimer.current) clearTimeout(saveTimer.current); saveTimer.current = null; cancelAnswer(); setSaveAsk(false); lastActive.current = Date.now(); }} className="text-sm text-slate-600 underline">Go back to the conversation</button>
+          </div>
+        </div>
+      )}
+
       {endAsk && (
         <div className="rounded-2xl border-2 border-blue-700 bg-blue-50 p-3 flex flex-col gap-2" role="alert">
           <p className="font-semibold text-blue-900">I have not heard anyone for a while.</p>
@@ -721,7 +794,7 @@ export default function Consultation() {
                 aria-pressed={phase === "listening"}
                 className={`min-h-[72px] w-full rounded-2xl text-white text-xl font-bold disabled:opacity-50 ${phase === "listening" ? "bg-red-600" : "bg-teal-600 hover:bg-teal-700"}`}
               >
-                {phase === "listening" ? "■ Done speaking" : "🎤 Tap to speak"}
+                {phase === "listening" ? "■ Done speaking" : `🎤 Speak in ${speakerLang.name}`}
               </button>
             </>
           )}
@@ -794,15 +867,26 @@ export default function Consultation() {
       <div className="rounded-2xl border-2 border-dashed border-yellow-500 bg-yellow-50 p-3 flex flex-col gap-2">
         <p className="text-xs font-bold text-yellow-900">🏥 TRY A SAMPLE CONSULTATION · about 2 minutes</p>
         <p className="text-xs text-yellow-900">A complete fever consultation – greeting, symptoms, questions, treatment, understanding check and summary – in {patient.name} and {doctor.name}. No more taps needed.</p>
-        <button onClick={() => void playSample()} disabled={sampleState === "preparing" || phase !== "idle"}
-          className="min-h-[48px] rounded-2xl border-2 border-yellow-600 bg-white font-semibold text-yellow-900 disabled:opacity-50">
-          {sampleState === "off" ? "▶ Play sample consultation" : sampleState === "preparing" ? `Preparing ${patient.name} ↔ ${doctor.name}…` : "■ Stop sample"}
-        </button>
+        {sampleState === "off" || sampleState === "preparing" ? (
+          <button onClick={() => void playSample()} disabled={sampleState === "preparing" || phase !== "idle"}
+            className="min-h-[48px] rounded-2xl border-2 border-yellow-600 bg-white font-semibold text-yellow-900 disabled:opacity-50">
+            {sampleState === "off" ? "▶ Play sample consultation" : `Preparing ${patient.name} ↔ ${doctor.name}…`}
+          </button>
+        ) : (
+          <div className="flex gap-2">
+            {sampleState === "playing" ? (
+              <button onClick={pauseSample} className="flex-1 min-h-[48px] rounded-2xl border-2 border-yellow-600 bg-white font-semibold text-yellow-900">⏸ Pause</button>
+            ) : (
+              <button onClick={resumeSample} className="flex-1 min-h-[48px] rounded-2xl bg-yellow-600 font-semibold text-white">▶ Resume</button>
+            )}
+            <button onClick={stopSample} className="flex-1 min-h-[48px] rounded-2xl border-2 border-red-300 bg-white font-semibold text-red-700">■ Stop</button>
+          </div>
+        )}
       </div>
 
       {data.turns.length > 0 && (
         <button onClick={() => void endSession()} className="min-h-[48px] w-full rounded-2xl border-2 border-slate-500 text-slate-700 font-semibold">
-          End conversation (saved automatically)
+          End conversation
         </button>
       )}
 

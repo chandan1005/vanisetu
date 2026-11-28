@@ -2,6 +2,11 @@
 
 | ID | Area | Steps | Expected result | Pass/Fail |
 |---|---|---|---|---|
+| V11 | Welcome | Say "Kannada" at the greeting | Continues in Kannada (not Hindi); no second greeting | |
+| V12 | Welcome | Say "skip" at the name question | Goes to "Are you the doctor?" | |
+| V13 | Sample | Play → Pause → wait → Resume → Stop | Pause keeps position; Stop ends | |
+| V14 | End | Say "end" → "don't save" | Back to Home; not in My Conversations | |
+| V15 | Search | Type "ಜ್ವರ" | Kannada fever conversation found | |
 | V00 | Welcome | Open app (Chrome, sound on) | Greets in all languages, then listens without a tap; if blocked → "Tap anywhere to start" | |
 | V01 | Welcome | Say "नमस्ते" | Continues in Hindi: "आपका नाम क्या है?" | |
 | V08 | Sample | Choose Kannada user → Play sample | Kannada lines (offline), ends on Summary automatically | |

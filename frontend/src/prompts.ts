@@ -8,7 +8,7 @@ export const GREETING: Record<string, string> = {
   bn: "নমস্কার", ml: "നമസ്കാരം", gu: "નમસ્તે", pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ", or: "ନମସ୍କାର",
 };
 
-type PromptKey = "welcome" | "name" | "isDoctor" | "startOrPrevious" | "ready" | "translateOrMore" | "endAsk" | "ended" | "shareSoon" | "summarySaved";
+type PromptKey = "welcome" | "name" | "saveAsk" | "saved" | "discarded" | "isDoctor" | "startOrPrevious" | "ready" | "translateOrMore" | "endAsk" | "ended" | "shareSoon" | "summarySaved";
 
 const PROMPTS: Record<PromptKey, Record<string, string>> = {
   welcome: {
@@ -16,9 +16,23 @@ const PROMPTS: Record<PromptKey, Record<string, string>> = {
     hi: "नमस्ते! मैं वाणीसेतु हूँ। मैं अलग-अलग भाषा बोलने वाले लोगों की बात करने में मदद करता हूँ।",
   },
   name: {
-    en: "What is your name?", hi: "आपका नाम क्या है?", kn: "ನಿಮ್ಮ ಹೆಸರು ಏನು?", ta: "உங்கள் பெயர் என்ன?",
-    te: "మీ పేరు ఏమిటి?", mr: "तुमचे नाव काय आहे?", bn: "আপনার নাম কী?",
+    en: "What is your name? You can also continue without a name.",
+    hi: "आपका नाम क्या है? आप बिना नाम के भी आगे बढ़ सकते हैं।",
+    kn: "ನಿಮ್ಮ ಹೆಸರು ಏನು? ಹೆಸರು ಇಲ್ಲದೆಯೂ ಮುಂದುವರಿಯಬಹುದು.",
+    ta: "உங்கள் பெயர் என்ன? பெயர் இல்லாமலும் தொடரலாம்.",
+    te: "మీ పేరు ఏమిటి? పేరు లేకుండా కూడా కొనసాగవచ్చు.",
+    mr: "तुमचे नाव काय आहे? नावाशिवायही पुढे जाऊ शकता.",
+    bn: "আপনার নাম কী? নাম ছাড়াও এগোতে পারেন।",
   },
+  saveAsk: {
+    en: "Would you like to save this conversation? Say save, or don't save.",
+    hi: "क्या आप यह बातचीत सेव करना चाहते हैं? 'सेव' या 'सेव मत करो' कहिए।",
+    kn: "ಈ ಸಂಭಾಷಣೆಯನ್ನು ಉಳಿಸಬೇಕೇ? ಉಳಿಸಿ ಅಥವಾ ಬೇಡ ಎಂದು ಹೇಳಿ.",
+    ta: "இந்த உரையாடலைச் சேமிக்க வேண்டுமா? சேமி அல்லது வேண்டாம் என்று சொல்லுங்கள்.",
+    te: "ఈ సంభాషణను సేవ్ చేయాలా? సేవ్ లేదా వద్దు అని చెప్పండి.",
+  },
+  saved: { en: "Saved. You can find it in My Conversations.", hi: "सेव हो गया। आप इसे मेरी बातचीत में देख सकते हैं।" },
+  discarded: { en: "Okay, this conversation was not saved.", hi: "ठीक है, यह बातचीत सेव नहीं की गई।" },
   isDoctor: {
     en: "Are you the doctor?", hi: "क्या आप डॉक्टर हैं?", kn: "ನೀವು ವೈದ್ಯರೇ?", ta: "நீங்கள் மருத்துவரா?",
     te: "మీరు డాక్టరా?", mr: "तुम्ही डॉक्टर आहात का?", bn: "আপনি কি ডাক্তার?",
@@ -78,7 +92,29 @@ export async function prompt(key: PromptKey, lang: string): Promise<{ text: stri
 }
 
 // Words people may say. Checked on the raw words (any language) and on the English translation.
+// Language names people say ("Kannada", "कन्नड़", "ಕನ್ನಡ") – a Hindi/English listener understands these well.
+export const LANGUAGE_NAMES: [RegExp, string][] = [
+  [/kannada|kannad|कन्नड|ಕನ್ನಡ/i, "kn"],
+  [/telugu|तेलुगु|తెలుగు/i, "te"],
+  [/tamil|तमिल|தமிழ்/i, "ta"],
+  [/malayalam|मलयालम|മലയാളം/i, "ml"],
+  [/marathi|मराठी/i, "mr"],
+  [/bengali|bangla|बंगाली|बांग्ला|বাংলা/i, "bn"],
+  [/gujarati|गुजराती|ગુજરાતી/i, "gu"],
+  [/punjabi|panjabi|पंजाबी|ਪੰਜਾਬੀ/i, "pa"],
+  [/odia|oriya|उड़िया|ओड़िया|ओडिया|ଓଡ଼ିଆ/i, "or"],
+  [/hindi|हिंदी|हिन्दी/i, "hi"],
+  [/english|इंग्लिश|अंग्रेज़ी|अंग्रेजी/i, "en"],
+];
+export function languageFromWords(text: string): string | null {
+  const hit = LANGUAGE_NAMES.find(([re]) => re.test(text));
+  return hit ? hit[1] : null;
+}
+
 export const SAYS = {
+  save: /\b(save|keep|yes|haan|han|ok)\b|सेव|रखो|हाँ|हां|ಉಳಿಸಿ|ಹೌದು|சேமி|ஆமாம்|సేవ్|అవును/i,
+  discard: /don'?t save|do not save|discard|delete|no|nahi|nahin|मत|नहीं|ಬೇಡ|வேண்டாம்|వద్దు/i,
+  skip: /\b(skip|no name|without|continue|later)\b|छोड़|बिना नाम|नाम नहीं|ಬೇಡ|வேண்டாம்|వద్దు/i,
   yes: /\b(yes|yeah|ok|okay|haan|han|ha|ji|theek|thik|sure|correct)\b|हाँ|हां|जी|ठीक|ಹೌದು|ಸರಿ|ஆமாம்|சரி|అవును|సరే|होय|হ্যাঁ|ঠিক|ഉവ്വ്|હા|ਹਾਂ|ହଁ/i,
   no: /\b(no|nahi|nahin|nope)\b|नहीं|नही|ಇಲ್ಲ|இல்லை|లేదు|नाही|না|ഇല്ല|ના|ਨਹੀਂ|ନା/i,
   start: /\b(start|begin|new|consult|conversation|shuru)\b|शुरू|प्रारंभ|ಪ್ರಾರಂಭ|ಶುರು|தொடங்க|ప్రారంభ|सुरू|শুরু/i,

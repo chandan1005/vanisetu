@@ -1,15 +1,10 @@
 # How VANISETU works – every flow
 
-## Flow 0 – Voice welcome
-1. App opens and **greets aloud in all 11 languages** ("Hello… नमस्ते… ನಮಸ್ಕಾರ… வணக்கம்…"), then says "Please speak in any language" and **starts listening (15 s)** – no tap needed.
-   - If the browser blocks sound on a first visit, a full-screen **"Tap anywhere to start"** appears (in 5 scripts); one tap runs the same greeting.
-2. From the first words VANISETU detects the language (Hindi/English listener; other scripts recognised from letters) and continues in it: (1) "What is your name?" (2) "Are you the doctor?" (3) "Shall we start a new conversation, or see your previous conversations?" Voice or tap.
-   - If it guessed wrong, the greeting buttons and "Choose another language" are one tap away.
-   - Saying "previous conversations" opens My Conversations. Home never shows an old conversation by itself.
-3. "Start" opens the conversation with the name and language; "previous" opens My Conversations.
-4. Manual set-up (doctor/judges) is still under "Set up manually": user name, user language (auto by default), healthcare professional name and language.
-
-Read this before the demo so you can explain each screen and answer judges.
+## Flow 0 – Voice welcome (Language → Name → Doctor? → Start)
+1. **Language.** The app greets **once** in all 11 languages ("Hello… नमस्ते… ನಮಸ್ಕಾರ…") and asks: "Please say the name of your language, like Kannada, Tamil or Hindi, or just say hello." It listens (no tap). A Hindi/English listener recognises language names reliably ("Kannada", "कन्नड़"), so a Kannada speaker who says "Kannada" gets Kannada – not Hindi. Otherwise the letters of the reply decide. Greeting buttons are a one-tap fallback. If the browser blocks sound on a first visit, "Tap anywhere to start" appears.
+2. **Name (optional).** No second greeting – it asks in the chosen language: "What is your name? You can also continue without a name." Say a name, type it, say "skip", or tap **Continue without name**. From now on the mic uses the chosen language's recogniser (Kannada → kn-IN, Tamil → ta-IN…).
+3. **Doctor or user?** "Are you the doctor?" – voice or tap.
+4. **Start consultation** or **My Conversations** ("show my previous consultations"). **📂 My Conversations** is on every step. Home never shows an old conversation by itself.
 
 ## Flow 1 – Start
 1. **Home**: the doctor sets up once: patient name (optional), patient language (default **Hindi**; switches automatically), doctor name and doctor language (default English).
@@ -32,7 +27,7 @@ The demo lines themselves are fixed: a Hindi patient sentence and an English doc
 ## Flow 3 – Speaking naturally (real users)
 The doctor holds the phone; the patient only speaks.
 1. The big card says **🎤 Speak in Hindi** – *"Ravi, tell the doctor how you are feeling. VANISETU will translate automatically."* Tap **Tap to speak**.
-2. VANISETU **waits up to 20 seconds** for the person to start ("I am listening. Please speak." after 10 s), keeps listening through pauses, shows "Still listening…" after 4 s of silence and finishes after 8 s of silence (or **■ Done speaking**).
+2. VANISETU **waits up to 25 seconds** for the person to start, keeps listening through pauses, shows "I'm listening. Please continue – or tap Done speaking" after 4 s of silence, and only finishes after **15 seconds of silence** (or **■ Done speaking**).
 3. It shows **"Ravi said: …"** and **asks aloud in their language**: *"क्या मैं इसका अनुवाद करूँ? या आप कुछ और कहना चाहते हैं?"* The person can answer by voice ("haan" → translate, "aur/nahi" → keep talking) or tap **✓ Translate**, **+ Say more** or **↺ Say again**.
 4. The translation appears for the other person and is **read aloud in their language**, in a voice that matches the speaker (male/female estimated from voice pitch).
 5. The card then invites the other person: **"🎤 Speak in English – Dr. Demo, give your reply. VANISETU will translate it into Hindi."** No "switch" buttons: if VANISETU guessed the wrong person, tap **"This was Dr. Demo, not Ravi"** on the confirmation card.
@@ -97,4 +92,13 @@ On the first visit, **My Consultations** shows six fictional sample consultation
 Details → "▶ Summary" and "▶ Instructions" are read in the user's language; "▶ Replay full conversation" reads every line in the language it was spoken.
 
 ## Closing a session
-Say "end", tap "End conversation", or stay silent: after 60 s "I have not heard anyone for a while. Should I save and close this conversation?" (Continue / Close conversation); after 2 min it saves and ends. Closing the tab or locking the phone also saves to My Conversations.
+Say "end", tap "End conversation", or stay silent (60 s: "I have not heard anyone for a while…"; 2 min: closing). VANISETU then asks **"Would you like to save this conversation?"** – say "save" / "don't save" or tap **💾 Save / Don't save**. No answer for 1 minute → saved (safer than losing it). If the tab closes or the phone locks mid-conversation, a safety copy is kept and marked "Kept automatically when the app closed (not confirmed)" in My Conversations; delete it there if unwanted.
+
+## Sample player
+▶ Play · ⏸ Pause (keeps the exact position) · ▶ Resume · ■ Stop (ends immediately, nothing more is added).
+
+## Search
+My Conversations finds by person name, conversation title, symptoms, or words in any language ("Chandan", "yesterday fever", "ಜ್ವರ"). Native words are also translated to English so "ಜ್ವರ" finds "fever". The 🎤 listens in the language chosen on Home. A single match opens directly.
+
+## Pronunciation
+The name is spoken as "Vaani Setu" (and वाणी सेतु / ವಾಣಿ ಸೇತು / வாணி சேது … in each language) instead of being spelled out.

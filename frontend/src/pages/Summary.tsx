@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageShell from "../components/PageShell";
-import { clearCurrent, getCurrent, setCurrent, upsertConsultation } from "../storage";
+import { clearCurrent, deleteConsultation, getCurrent, setCurrent, upsertConsultation } from "../storage";
 import type { Consultation } from "../types";
 import Outcome from "../components/Outcome";
 import { STATUS_INFO, consultationTitle, conversationName, formatDate } from "../statusInfo";
@@ -50,6 +50,14 @@ export default function Summary() {
     );
   }
 
+  function discard() {
+    if (saved && window.confirm("Delete this conversation permanently? This cannot be undone.")) {
+      deleteConsultation(saved.id);
+      clearCurrent();
+      navigate("/");
+    }
+  }
+
   function startNew() {
     clearCurrent();
     navigate("/");
@@ -58,7 +66,7 @@ export default function Summary() {
   return (
     <PageShell title="Summary" back="/teachback" backLabel="Back to Teach-back" step={3}>
       <p className="rounded-xl bg-green-50 border border-green-300 p-2 text-sm font-semibold text-green-800">
-        ✓ Saved automatically as {consultationTitle(saved.id)}
+        ✓ Saved in My Conversations as “{saved.title ?? conversationName(saved)}” ({consultationTitle(saved.id)})
       </p>
       <div className="rounded-2xl bg-blue-50 p-4 flex flex-col gap-1 text-slate-800">
         {saved.patientName && <p><span className="font-semibold">User:</span> {saved.patientName}</p>}
@@ -107,6 +115,7 @@ export default function Summary() {
         <button onClick={startNew} className="min-h-[56px] w-full rounded-2xl border-2 border-teal-600 text-teal-700 text-lg font-semibold">
           Start a new consultation
         </button>
+        <button onClick={discard} className="text-sm text-red-700 underline">Don't keep this conversation</button>
       </div>
     </PageShell>
   );

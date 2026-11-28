@@ -2,6 +2,8 @@
 // Saves consultations in the browser (localStorage). No server, no account.
 import type { Consultation } from "./types";
 import { findLanguage } from "./languages";
+import { conversationName } from "./statusInfo";
+const titleFor = (c: Consultation) => conversationName(c);
 
 const LIST_KEY = "vanisetu.consultations";
 const CURRENT_KEY = "vanisetu.current";
@@ -42,7 +44,8 @@ export function saveConsultation(c: Consultation): Consultation {
 }
 
 // Saves or updates a consultation automatically. The first save gives it an id; later saves update it.
-export function upsertConsultation(c: Consultation): Consultation {
+export function upsertConsultation(input: Consultation, opts: { draft?: boolean } = {}): Consultation {
+  const c = { ...input, title: titleFor(input), draft: Boolean(opts.draft) };
   const list = listConsultations();
   if (c.savedId && list.some((x) => x.id === c.savedId)) {
     const updated = { ...c, id: c.savedId };

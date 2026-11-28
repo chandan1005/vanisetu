@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageShell from "../components/PageShell";
 import { addSamples, clearAll, deleteConsultation, getCurrent, listConsultations, setCurrent, upsertConsultation } from "../storage";
@@ -8,6 +8,7 @@ import { canListen, startListening } from "../speech";
 import { translateText } from "../translator";
 import { detectByScript } from "../detector";
 import type { Consultation } from "../types";
+import { findLanguage } from "../languages";
 
 const SEEDED_KEY = "vanisetu.samplesSeeded";
 function markSeeded() {
@@ -17,18 +18,27 @@ function alreadySeeded() {
   try { return localStorage.getItem(SEEDED_KEY) === "1"; } catch { return true; }
 }
 
-// Matches a spoken or typed request like "yesterday's fever conversation".
-function matches(c: Consultation, query: string): boolean {
-  const q = query.toLowerCase();
-  if (!q.trim()) return true;
-  const haystack = [conversationName(c), c.patientName ?? "", c.doctorName ?? "", c.patientLanguage, ...c.symptoms].join(" ").toLowerCase();
+// Finds conversations by name, title, symptoms or words in any language ("yesterday fever", "Chandan", "ಜ್ವರ").
+// Returns a score (0 = no match); more matching words rank higher.
+const STOP = /^(yesterday|today|conversation|consultation|consult|my|the|show|open|find|previous|please|of|and|'s|ಸಂಭಾಷಣೆ|बातचीत|परामर्श|मेरी|मेरा|दिखाओ|खोलो)$/i;
+function score(c: Consultation, query: string): number {
+  const q = query.toLowerCase().trim();
+  if (!q) return 1;
+  const haystack = [
+    c.title ?? conversationName(c), conversationName(c), c.patientName ?? "", c.doctorName ?? "", c.patientLanguage, c.doctorLanguage,
+    ...c.symptoms, ...c.instructions, ...c.turns.map((t) => `${t.original} ${t.translation}`),
+  ].join(" ").toLowerCase();
   const day = new Date(`${c.date}T00:00:00`);
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const diff = Math.round((today.getTime() - day.getTime()) / 86400000);
-  if (/yesterday/.test(q) && diff !== 1) return false;
-  if (/today/.test(q) && diff !== 0) return false;
-  const words = q.replace(/yesterday|today|conversation|consultation|my|the|show|open|'s/g, " ").split(/\s+/).filter((w) => w.length > 2);
-  return words.every((w) => haystack.includes(w));
+  if (/yesterday|कल|ನಿನ್ನೆ|நேற்று|నిన్న/.test(q) && diff !== 1) return 0;
+  if (/today|आज|ಇಂದು|இன்று|ఈరోజు/.test(q) && diff !== 0) return 0;
+  const words = q.split(/[\s,.!?।]+/).filter((w) => w.length > 1 && !STOP.test(w));
+  if (!words.length) return 1;
+  return words.filter((w) => haystack.includes(w)).length;
+}
+function matches(c: Consultation, query: string): boolean {
+  return score(c, query) > 0;
 }
 
 export default function History() {
@@ -42,6 +52,16 @@ export default function History() {
     return listConsultations();
   });
   const [query, setQuery] = useState("");
+  // The same request translated to English, so "ಜ್ವರ" also finds "fever".
+  const [englishQuery, setEnglishQuery] = useState("");
+  useEffect(() => {
+    const q = query.trim();
+    const code = q ? detectByScript(q) : null;
+    if (!q || !code || code === "en" || code === "unsupported") { setEnglishQuery(""); return; }
+    let cancelled = false;
+    translateText(q, code, "en").then((en) => { if (!cancelled) setEnglishQuery(en); }).catch(() => setEnglishQuery(""));
+    return () => { cancelled = true; };
+  }, [query]);
   const [toast, setToast] = useState("");
 
   function loadSamples() {
@@ -79,23 +99,29 @@ export default function History() {
 
   // Ask by voice: "yesterday's fever conversation" (any language; translated to English to search).
   function askByVoice() {
-    setToast("Listening… say for example “yesterday fever” or “Chandan”.");
-    startListening("hi-IN", 15000).result
+    let code = "hi";
+    try { code = localStorage.getItem("vanisetu.lang") || "hi"; } catch { /* ignore */ }
+    setToast(`Listening in ${findLanguage(code).name}… say for example “yesterday fever” or a name.`);
+    startListening(findLanguage(code).speech, 15000).result
       .then(async (heard) => {
         const code = detectByScript(heard);
         let english = heard;
         if (code && code !== "en" && code !== "unsupported") {
           try { english = await translateText(heard, code, "en"); } catch { /* use as heard */ }
         }
-        setQuery(english);
+        setQuery(heard);
         setToast("");
-        const found = listConsultations().filter((c) => matches(c, english));
+        const found = listConsultations().filter((c) => matches(c, heard) || matches(c, english));
         if (found.length === 1) navigate(`/history/${found[0].id}`);
       })
       .catch(() => setToast("I didn't hear you. You can type instead."));
   }
 
-  const shown = items.filter((c) => matches(c, query));
+  const shown = items
+    .map((c) => ({ c, s: Math.max(score(c, query), englishQuery ? score(c, englishQuery) : 0) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.c);
 
   return (
     <PageShell title="My Conversations">
@@ -103,7 +129,7 @@ export default function History() {
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Find: e.g. yesterday fever"
+          placeholder="Find: name, illness, or words in any language"
           aria-label="Find a conversation"
           className="min-h-[48px] flex-1 rounded-2xl border-2 border-slate-300 px-3"
         />
@@ -122,7 +148,8 @@ export default function History() {
             const medical = isMedical(c);
             return (
               <li key={c.id} className="rounded-2xl border border-slate-200 p-4 flex flex-col gap-1">
-                <p className="font-semibold text-blue-900">{conversationName(c)}{c.patientName ? ` · ${c.patientName}` : ""}</p>
+                <p className="font-semibold text-blue-900">{c.title ?? conversationName(c)}{c.patientName ? ` · ${c.patientName}` : ""}</p>
+                {c.draft && <p className="text-xs font-semibold text-orange-700">Kept automatically when the app closed (not confirmed)</p>}
                 <p className="text-xs text-slate-500">{consultationTitle(c.id)} · {c.facility}</p>
                 <p className="text-sm text-slate-600">{formatDate(c.date)}, {c.time} · {c.patientLanguage} ↔ {c.doctorLanguage}</p>
                 {c.symptoms[0] && <p className="text-sm text-slate-700">Main concern: {c.symptoms[0]}</p>}

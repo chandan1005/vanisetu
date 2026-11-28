@@ -121,5 +121,17 @@ Voice consultation prototype: patient and doctor speak different languages; conf
 - [x] Replay in original languages (summary + instructions in user's language; full conversation line by line)
 - [x] Slower speech rate for elderly listeners; more conversation names (Diabetes follow-up, Blood pressure check, Stomach pain…)
 
+## Voice UX fixes (30 Nov)
+- [x] Home flow: Language → Name (optional, "Continue without name") → Doctor? → Start / My Conversations (link on every step); no resume card
+- [x] Greeting spoken once; then only questions in the chosen language
+- [x] Language detection: say the language name ("Kannada", "कन्नड़") at the greeting; then the chosen language's recogniser is used (kn-IN, ta-IN, te-IN…)
+- [x] Listening: 15 s silence before finishing in conversations (hint after 4 s); short answers on Home finish after 3 s
+- [x] Button: "🎤 Speak in Kannada" (detected language)
+- [x] Sample player: Play / Pause (exact position) / Resume / Stop
+- [x] Search by name, title, symptoms, native words (+ English translation); voice search in the chosen language
+- [x] Saved records store title, user name, both languages; replay uses original-language voices
+- [x] End of session asks "Would you like to save this conversation?" (Save / Don't save, voice or tap); safety copy on app close marked "not confirmed"
+- [x] Pronunciation: "Vaani Setu" in every language
+
 ## Last session
 Added language picker, live on-device translation, live safety check and live teach-back, Wispr Flow docs. Scripted and live flows tested end to end.
