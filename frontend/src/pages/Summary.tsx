@@ -93,7 +93,15 @@ export default function Summary() {
                   {userLines.map((t, i) => (
                     <li key={i} className="rounded-xl bg-white p-2">
                       <span className="text-teal-900">{t.original}</span>
-                      {t.translation && t.translation !== t.original && <span className="block text-xs text-slate-500">{t.translation}</span>}
+                      {t.sourceLanguage && t.sourceLanguage !== userLang.code && (
+                        <span className="block text-xs text-slate-500">Detected: {findLanguage(t.sourceLanguage).name}</span>
+                      )}
+                      {t.translation && (
+                        <span className="block text-xs text-slate-500">For doctor ({saved.doctorLanguage}): {t.translation}</span>
+                      )}
+                      {t.patientTranslation && (
+                        <span className="block text-xs text-teal-800">For you ({userLang.name}): {t.patientTranslation}</span>
+                      )}
                     </li>
                   ))}
                 </ul>

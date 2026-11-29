@@ -128,7 +128,14 @@ export default function Consultation() {
   }
   const sys = (text: string): Turn => ({ speaker: "system", original: text, translation: "", time: nowTime() });
 
-  function addPatientTurn(original: string, translation: string, symptom: string, isLive: boolean) {
+  function addPatientTurn(
+    original: string,
+    translation: string,
+    symptom: string,
+    isLive: boolean,
+    sourceLanguage?: string,
+    patientTranslation?: string
+  ) {
     const found = urgentWords(symptom);
     if (found.length) {
       setUrgent((prev) => [...new Set([...prev, ...found])]);
@@ -138,7 +145,15 @@ export default function Consultation() {
       ...prev,
       urgent: found.length ? [...new Set([...(prev.urgent ?? []), ...found])] : prev.urgent,
       symptoms: symptom && !prev.symptoms.includes(symptom) ? [...prev.symptoms, symptom] : prev.symptoms,
-      turns: [...prev.turns, { speaker: "patient", original, translation, live: isLive, time: nowTime() }],
+      turns: [...prev.turns, {
+        speaker: "patient",
+        original,
+        translation,
+        sourceLanguage,
+        patientTranslation,
+        live: isLive,
+        time: nowTime(),
+      }],
     }));
   }
 
@@ -190,7 +205,12 @@ export default function Consultation() {
   }
 
   // ---------- Sample (scripted) lines ----------
-  async function handleScripted(speaker: Who, text: string, result: ReturnType<typeof matchUtterance>) {
+  async function handleScripted(
+    speaker: Who,
+    text: string,
+    result: ReturnType<typeof matchUtterance>,
+    sourceLanguage?: string
+  ) {
     const d = dataRef.current;
     if (speaker === "doctor") {
       const check = needsClarification(result.flags);
@@ -207,8 +227,18 @@ export default function Consultation() {
       setRetry({ speaker, text: result.translation, from: "en", to: listener });
       return;
     }
-    if (speaker === "doctor") addTurns([{ speaker, original: text, translation: out, time: nowTime() }]);
-    else addPatientTurn(text, out, result.translation, false);
+    if (speaker === "doctor") {
+      addTurns([{ speaker, original: text, translation: out, sourceLanguage, time: nowTime() }]);
+    } else {
+      const patientCode = d.patientLang ?? "hi";
+      const patientTranslation = patientCode === "en" || sourceLanguage === patientCode
+        ? undefined
+        : await toListener(result.translation, patientCode);
+      if (patientCode !== "en" && patientTranslation === null) {
+        addTurns([sys(`Could not also translate this into the user's preferred language. Prepare ${findLanguage(patientCode).name} and try again.`)]);
+      }
+      addPatientTurn(text, out, result.translation, false, sourceLanguage, patientTranslation ?? undefined);
+    }
     sayTranslation(out, listener, speaker);
   }
 
@@ -227,66 +257,61 @@ export default function Consultation() {
           return;
         }
         const translation = await translateText(text, from, to);
-        addTurns([{ speaker, original: text, translation, live: true, time: nowTime() }]);
+        addTurns([{ speaker, original: text, translation, sourceLanguage: from, live: true, time: nowTime() }]);
         sayTranslation(translation, to, speaker, english);
       } else {
         const translation = await translateText(text, from, to);
-        addPatientTurn(text, translation, english, true);
+        const preferredLanguage = dataRef.current.patientLang ?? "hi";
+        let patientTranslation: string | undefined;
+        if (from !== preferredLanguage) {
+          try {
+            patientTranslation = await translateText(text, from, preferredLanguage);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Translation failed.";
+            addTurns([sys(`Could not also translate this into the user's preferred language: ${message}`)]);
+          }
+        }
+        addPatientTurn(text, translation, english, true, from, patientTranslation);
         sayTranslation(translation, to, speaker, english);
       }
       setRetry(null);
       setNote(`✓ Translated. ${nameOf(other(speaker))} can reply now.`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Live translation failed.";
-      addTurns([{ speaker, original: text, translation: "", live: true, time: nowTime() }, sys(`Not translated yet: ${message}`)]);
+      addTurns([{ speaker, original: text, translation: "", sourceLanguage: from, live: true, time: nowTime() }, sys(`Not translated yet: ${message}`)]);
       setRetry({ speaker, text, from, to });
     }
     setStatus("Ready");
   }
 
-  // ---------- Who spoke, in which language ----------
-  // The doctor's language means the doctor; the patient's language means the patient.
-  // A new language belongs to whoever was speaking, and their language is updated automatically.
+  // ---------- Detect the source language without changing either person's preference ----------
   async function route(text: string, expected?: Who) {
     const d = dataRef.current;
-    let doctorCode = d.doctorLang ?? "en";
-    let patientCode = d.patientLang ?? "hi";
-
     const scripted = matchUtterance(text);
-    if (!scripted.flags.includes("unclear")) {
-      const speaker = expected ?? (scripted.flags.length ? "doctor" : "patient");
-      await handleScripted(speaker, text, scripted);
-      setTurn(other(speaker));
-      return;
-    }
-
-    const found = await detectLanguage(text, patientCode === "mr" ? "mr" : "hi");
+    const speaker = expected ?? (
+      scripted.flags.includes("unclear") ? turn : scripted.flags.length ? "doctor" : "patient"
+    );
+    const preferredLanguage = speaker === "patient" ? d.patientLang ?? "hi" : d.doctorLang ?? "en";
+    const found = await detectLanguage(text, preferredLanguage === "mr" ? "mr" : "hi");
     if (found.code === "unsupported") {
       const list = LANGUAGES.map((l) => l.name).join(", ");
       addTurns([sys(`This language is not supported yet. I support: ${list}.`)]);
       speakText(`Sorry, I do not support this language yet. I support ${list}.`, "en-IN");
       return;
     }
-    let speaker: Who = expected ?? turn;
-    if (found.code && found.sure && patientCode !== doctorCode) {
-      if (found.code === doctorCode) speaker = "doctor";
-      else if (found.code === patientCode) speaker = "patient";
-      else {
-        if (!expected) speaker = "patient";
-        const lang = findLanguage(found.code);
-        if (speaker === "patient") {
-          patientCode = lang.code;
-          setData((prev) => ({ ...prev, patientLang: lang.code, patientLanguage: lang.name }));
-        } else {
-          doctorCode = lang.code;
-          setData((prev) => ({ ...prev, doctorLang: lang.code, doctorLanguage: lang.name }));
-        }
-        addTurns([sys(`${nameOf(speaker)} is speaking ${lang.name} (${lang.native}). VANISETU will use ${lang.name} from now on.`)]);
-      }
+    const sourceLanguage = found.code && found.sure ? found.code : preferredLanguage;
+    if (sourceLanguage !== preferredLanguage) {
+      const source = findLanguage(sourceLanguage);
+      const preferred = findLanguage(preferredLanguage);
+      addTurns([sys(`Detected ${nameOf(speaker)} speaking ${source.name}. ${nameOf(speaker)}'s preferred language remains ${preferred.name}.`)]);
     }
-    const from = speaker === "patient" ? patientCode : doctorCode;
-    const to = speaker === "patient" ? doctorCode : patientCode;
-    await handleLive(speaker, text, from, to);
+    if (!scripted.flags.includes("unclear")) {
+      await handleScripted(speaker, text, scripted, sourceLanguage);
+      setTurn(other(speaker));
+      return;
+    }
+    const listenerLanguage = speaker === "patient" ? d.doctorLang ?? "en" : d.patientLang ?? "hi";
+    await handleLive(speaker, text, sourceLanguage, listenerLanguage);
     setTurn(other(speaker));
   }
 
@@ -684,7 +709,7 @@ export default function Consultation() {
       const translation = await translateText(original, from, to);
       addTurns(
         [
-          { speaker: "doctor", original, translation, confirmed: true, live: true, confirmedAs: facts.map((f) => f.split(": ")[1]).join(", "), time: nowTime() },
+          { speaker: "doctor", original, translation, sourceLanguage: from, confirmed: true, live: true, confirmedAs: facts.map((f) => f.split(": ")[1]).join(", "), time: nowTime() },
           sys(`Confirmed by the doctor: ${facts.join(", ")}`),
         ],
         { instructions: [translation], expectedUnderstanding: "live", liveFacts: facts, teachBack: { ...dataRef.current.teachBack, expected: facts.filter((f) => !f.startsWith("time:")).map((f) => f.split(": ")[1]).join(", ") } }
@@ -718,6 +743,13 @@ export default function Consultation() {
     });
   }
   const speakerLang = turn === "patient" ? patient : doctor;
+  const speakerName = turn === "patient" ? pName : dName;
+  const speakerRole = turn === "patient" ? "USER" : "DOCTOR";
+  const handoffLabel = phase === "listening"
+    ? "NOW LISTENING FOR"
+    : autoLoop.current
+      ? "NEXT SPEAKER"
+      : "READY FOR";
 
   return (
     <PageShell title="Consultation" back="/" step={data.instructions.length ? 2 : pending ? 1 : 0}>
@@ -772,6 +804,9 @@ export default function Consultation() {
             <div key={index} className={`rounded-2xl p-3 w-[90%] ${line.speaker === "patient" ? "bg-slate-100 self-start" : "bg-teal-50 self-end"}`}>
               <p className="text-xs font-semibold text-slate-600">
                 {line.speaker === "patient" ? `🧑 ${pName} (user)` : `🩺 ${dName} (doctor)`} · said
+                {line.sourceLanguage && line.sourceLanguage !== (line.speaker === "patient" ? patient.code : doctor.code)
+                  ? ` · detected ${findLanguage(line.sourceLanguage).name}`
+                  : ""}
               </p>
               <p className="text-sm text-slate-600">{line.original}</p>
               {line.confirmedAs && <p className="mt-1 text-xs font-semibold text-orange-800">Doctor confirmed: {line.confirmedAs}</p>}
@@ -782,6 +817,12 @@ export default function Consultation() {
                     {line.confirmed ? " (confirmed)" : ""}
                   </p>
                   <p className="text-lg font-semibold text-blue-900">{line.translation}</p>
+                </>
+              )}
+              {line.patientTranslation && (
+                <>
+                  <p className="mt-2 text-xs text-teal-800">Also for you in {patient.name}</p>
+                  <p className="text-lg font-semibold text-teal-900">{line.patientTranslation}</p>
                 </>
               )}
             </div>
@@ -821,6 +862,16 @@ export default function Consultation() {
       {/* Voice: one big button, hands-free after the first tap */}
       {canListen() ? (
         <div className="card flex flex-col gap-3 items-center text-center">
+          <div
+            className={`w-full rounded-2xl border-2 p-4 text-left ${turn === "patient" ? "border-blue-300 bg-blue-50 text-blue-950" : "border-teal-300 bg-teal-50 text-teal-950"}`}
+            aria-live="polite"
+          >
+            <p className="text-xs font-bold tracking-wider">{handoffLabel}</p>
+            <p className="mt-1 text-xl font-extrabold">
+              {turn === "patient" ? "🧑" : "🩺"} {speakerRole}'S TURN
+            </p>
+            <p className="text-sm font-semibold">{speakerName} · {speakerLang.name} ({speakerLang.native})</p>
+          </div>
           {/* One-tap language switch: the microphone can only listen in one language at a time */}
           <label className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
             <span className="font-semibold text-slate-700">User speaks</span>
