@@ -5,7 +5,7 @@ import { clearCurrent, getCurrent, newConsultation, setCurrent, upsertConsultati
 import { LANGUAGES, findLanguage } from "../languages";
 import { liveTranslationSupported, warmUpConsultation } from "../translator";
 import { detectLanguage, warmUpDetector } from "../detector";
-import { canListen, captureSpeech, hasVoiceFor, speakText, stopSpeaking, toDevanagari, type CaptureSession } from "../speech";
+import { canListen, captureSpeech, speakText, stopSpeaking, voicesReady, type CaptureSession } from "../speech";
 import { GREETING, SAYS, cleanName, languageFromWords, prompt } from "../prompts";
 import PageShell from "../components/PageShell";
 
@@ -60,7 +60,7 @@ export default function Home() {
   }
 
   // ---------- Step 1: greeting ONCE, then listen for the language ----------
-  function greetOnce() {
+  function greetOnce(fromTap = false) {
     if (greeted.current) return;
     greeted.current = true;
     setNeedTap(false);
@@ -72,7 +72,7 @@ export default function Home() {
       "en-IN",
       () => {
         // An immediate end means the browser blocked sound: ask for one tap instead.
-        if (Date.now() - startedAt < 250) {
+        if (!fromTap && Date.now() - startedAt < 250) {
           greeted.current = false;
           setNeedTap(true);
           return;
@@ -97,7 +97,12 @@ export default function Home() {
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
-    const t = setTimeout(() => {
+    // Greet once per visit (not every time Home opens), after the voice list has loaded.
+    let already = false;
+    try { already = sessionStorage.getItem("vanisetu.greeted") === "1"; sessionStorage.setItem("vanisetu.greeted", "1"); } catch { /* ignore */ }
+    if (already) return;
+    const t = setTimeout(async () => {
+      await voicesReady();
       greetOnce();
       setTimeout(() => {
         if (greeted.current && !window.speechSynthesis.speaking && !session.current) {
@@ -170,7 +175,7 @@ export default function Home() {
     <PageShell>
       <div className="flex flex-col items-center gap-5 text-center">
         {needTap && (
-          <button onClick={greetOnce} className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-teal-700/95 p-6 text-white" aria-label="Tap anywhere to start">
+          <button onClick={() => greetOnce(true)} className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-teal-700/95 p-6 text-white" aria-label="Tap anywhere to start">
             <span className="text-5xl">👋</span>
             <span className="text-3xl font-bold">Tap anywhere to start</span>
             <span className="text-xl">कहीं भी टैप करें · ಎಲ್ಲಿಯಾದರೂ ಟ್ಯಾಪ್ ಮಾಡಿ · எங்காவது தட்டவும் · ఎక్కడైనా నొక్కండి</span>

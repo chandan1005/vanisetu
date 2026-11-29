@@ -9,6 +9,8 @@ import { findLanguage } from "../languages";
 import { translateText } from "../translator";
 import { hasVoiceFor, speakText, stopSpeaking } from "../speech";
 import { prompt } from "../prompts";
+import { bi } from "../uiText";
+import { nativeSummary } from "../summaryText";
 
 export default function Summary() {
   const navigate = useNavigate();
@@ -26,20 +28,7 @@ export default function Summary() {
   const userLang = findLanguage(saved?.patientLang ?? "hi");
   useEffect(() => {
     if (!saved) return;
-    const noInstructions = saved.instructions.length ? "" : " No medicine instructions were given in this conversation.";
-    const english = [
-      saved.symptoms.length ? `Problem: ${saved.symptoms.join("; ")}.` : "Problem: not described yet.",
-      `Understanding: ${STATUS_INFO[saved.status].label.replace(/^[^A-Za-z]+/, "")}.`,
-    ].filter(Boolean).join(" ") + noInstructions;
-    const instructions = saved.instructions.length ? ` ${saved.instructions.join(" ")}` : "";
-    void (async () => {
-      let text = english;
-      if (userLang.code !== "en") {
-        try { text = await translateText(english, "en", userLang.code); } catch { /* keep English */ }
-      }
-      const closing = await prompt("summarySaved", userLang.code);
-      setUserSummary(`${text}${instructions} ${closing.text}`);
-    })();
+    void nativeSummary(saved).then(setUserSummary);
     return () => stopSpeaking();
   }, []);
 
@@ -69,6 +58,63 @@ export default function Summary() {
       <p className="rounded-xl bg-green-50 border border-green-300 p-2 text-sm font-semibold text-green-800">
         ✓ Saved in My Conversations as “{saved.title ?? conversationName(saved)}” ({consultationTitle(saved.id)})
       </p>
+      {/* 1) For the user – in the language they spoke */}
+      {(() => {
+        const L = userLang.code;
+        const title = bi("summaryTitle", L);
+        const said = bi("whatYouSaid", L);
+        const told = bi("yourInstructions", L);
+        const heading = (x: { en: string; native: string }) => (
+          <h2 className="font-semibold text-teal-900">{x.native || x.en}{x.native && <span className="block text-xs font-normal text-teal-800">{x.en}</span>}</h2>
+        );
+        const userLines = saved.turns.filter((t) => t.speaker === "patient");
+        const doctorLines = saved.turns.filter((t) => t.speaker === "doctor" && t.translation);
+        return (
+          <section className="rounded-2xl border-2 border-teal-600 bg-teal-50 p-4 flex flex-col gap-3" lang={L}>
+            {heading(title)}
+            {userSummary && <p className="text-lg text-teal-900">{userSummary}</p>}
+            <button onClick={() => speakText(userSummary, userLang.speech)} disabled={!userSummary} className="min-h-[48px] rounded-2xl bg-teal-600 text-white font-semibold disabled:opacity-50">
+              🔊 Read the summary aloud ({userLang.name})
+            </button>
+            {userLang.code !== "en" && !hasVoiceFor(userLang.code) && (
+              <p className="text-xs text-teal-900">
+                {hasVoiceFor("hi")
+                  ? `This device has no ${userLang.name} voice, so the Hindi voice reads the ${userLang.name} text. Install a ${userLang.name} voice for natural sound (see README).`
+                  : `This device has no ${userLang.name} voice, so the meaning is read in English.`}
+              </p>
+            )}
+            {userLines.length > 0 && (
+              <div>
+                {heading(said)}
+                <ul className="mt-1 flex flex-col gap-1">
+                  {userLines.map((t, i) => (
+                    <li key={i} className="rounded-xl bg-white p-2">
+                      <span className="text-teal-900">{t.original}</span>
+                      {t.translation && t.translation !== t.original && <span className="block text-xs text-slate-500">{t.translation}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {doctorLines.length > 0 && (
+              <div>
+                {heading(told)}
+                <ul className="mt-1 flex flex-col gap-1">
+                  {doctorLines.map((t, i) => (
+                    <li key={i} className={`rounded-xl p-2 ${t.confirmed ? "bg-orange-50 border border-orange-200" : "bg-white"}`}>
+                      <span className="text-teal-900">{t.translation}</span>
+                      {t.original !== t.translation && <span className="block text-xs text-slate-500">{t.original}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
+      {/* 2) For the doctor – record in English */}
+      <h2 className="mt-2 text-lg font-bold text-blue-900">For the doctor</h2>
       <div className="rounded-2xl bg-blue-50 p-4 flex flex-col gap-1 text-slate-800">
         {saved.patientName && <p><span className="font-semibold">User:</span> {saved.patientName}</p>}
         <p><span className="font-semibold">Doctor:</span> {saved.doctorName || saved.doctor}</p>
@@ -76,41 +122,14 @@ export default function Summary() {
         <p><span className="font-semibold">Date:</span> {formatDate(saved.date)}, {saved.time}</p>
         <p><span className="font-semibold">Languages:</span> {saved.patientLanguage} (user) ↔ {saved.doctorLanguage} (doctor)</p>
       </div>
-
       <section>
-        <h2 className="font-semibold text-blue-900">{conversationName(saved)} · what the user said (translated)</h2>
+        <h3 className="font-semibold text-blue-900">{conversationName(saved)} · what the user said (in English)</h3>
         {saved.symptoms.length ? (
-          <ul className="list-disc pl-5 text-slate-800">{saved.symptoms.map((s) => <li key={s}>{s}</li>)}</ul>
+          <ul className="list-disc pl-5 text-slate-800">{saved.symptoms.map((x) => <li key={x}>{x}</li>)}</ul>
         ) : (
           <p className="text-slate-500">None recorded</p>
         )}
       </section>
-
-      <section>
-        <h2 className="font-semibold text-blue-900">Instructions (confirmed by the doctor)</h2>
-        {saved.instructions.length ? (
-          <ul className="list-disc pl-5 text-slate-800">{saved.instructions.map((s) => <li key={s}>{s}</li>)}</ul>
-        ) : (
-          <p className="text-slate-500">None recorded</p>
-        )}
-      </section>
-
-      {userSummary && (
-        <section className="rounded-2xl border-2 border-teal-600 bg-teal-50 p-4 flex flex-col gap-2">
-          <h2 className="font-semibold text-teal-900">Summary for {saved.patientName || "the user"} in {userLang.name}</h2>
-          <p className="text-teal-900">{userSummary}</p>
-          <button onClick={() => speakText(userSummary, userLang.speech)} className="min-h-[48px] rounded-2xl bg-teal-600 text-white font-semibold">
-            🔊 Read the summary aloud
-          </button>
-          {userLang.code !== "en" && !hasVoiceFor(userLang.code) && (
-            <p className="text-xs text-teal-900">
-              {hasVoiceFor("hi")
-                ? `This device has no ${userLang.name} voice, so the Hindi voice reads the ${userLang.name} text (close to native sounds).`
-                : `This device has no ${userLang.name} voice, so the meaning is read in English.`}
-            </p>
-          )}
-        </section>
-      )}
 
       <Outcome c={saved} saved />
 

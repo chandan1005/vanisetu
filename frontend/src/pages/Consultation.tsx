@@ -10,6 +10,7 @@ import { detectLanguage, warmUpDetector } from "../detector";
 import { expandAbbreviations, extractFacts, urgentWords, compareFacts } from "../safety";
 import { SAYS, languageFromWords, prompt } from "../prompts";
 import { bi } from "../uiText";
+import VoiceCheck from "../components/VoiceCheck";
 import { SAMPLE_SCRIPT } from "../sampleScript";
 import { LANGUAGES } from "../languages";
 import type { Consultation as ConsultationData, Turn } from "../types";
@@ -108,7 +109,13 @@ export default function Consultation() {
     document.addEventListener("visibilitychange", onHidden);
     return () => { window.removeEventListener("pagehide", save); document.removeEventListener("visibilitychange", onHidden); };
   }, []);
-  useEffect(() => () => { session.current?.stop(); answerRef.current?.stop(); stopSpeaking(); }, []);
+  useEffect(() => () => {
+    autoLoop.current = false;
+    sampleRunning.current = false;
+    session.current?.stop();
+    answerRef.current?.stop();
+    stopSpeaking();
+  }, []);
 
   function addTurns(turns: Turn[], extra: Partial<ConsultationData> = {}) {
     setData((prev) => ({ ...prev, ...extra, turns: [...prev.turns, ...turns] }));
@@ -325,14 +332,10 @@ export default function Consultation() {
       const savedNow = upsertConsultation(dataRef.current);
       dataRef.current = { ...dataRef.current, savedId: savedNow.id };
       setCurrent(dataRef.current);
-      const p = await prompt("saved", code);
-      speakText(p.text, findLanguage(p.lang).speech);
-      navigate("/summary");
+      navigate("/summary"); // the summary shows "Saved"; no voice here so nothing overlaps
     } else {
       if (dataRef.current.savedId) deleteConsultation(dataRef.current.savedId);
       clearCurrent();
-      const p = await prompt("discarded", code);
-      speakText(p.text, findLanguage(p.lang).speech);
       navigate("/");
     }
   }
@@ -450,7 +453,7 @@ export default function Consultation() {
         continue;
       }
       if (l.who === "patient") {
-        addPatientTurn(said as string, heard as string, l.en, true);
+        addPatientTurn(said as string, heard as string, "symptom" in l && l.symptom ? l.en : "", true);
         if (l.teachBack) {
           const facts = SAMPLE_SCRIPT.find((x) => x.who === "doctor" && "facts" in x && x.facts) as { facts: string[] } | undefined;
           const expected = facts?.facts ?? [];
@@ -768,7 +771,7 @@ export default function Consultation() {
               {line.translation && (
                 <>
                   <p className="mt-2 text-xs text-teal-800">
-                    {line.speaker === "patient" ? `Translated for ${dName}` : `Translated for ${pName}`}
+                    {line.speaker === "patient" ? `Translated for ${dName}` : `${bi("forYou", patient.code).native ? bi("forYou", patient.code).native + " · " : ""}Translated for ${pName}`}
                     {line.confirmed ? " (confirmed)" : ""}
                   </p>
                   <p className="text-lg font-semibold text-blue-900">{line.translation}</p>
@@ -810,7 +813,26 @@ export default function Consultation() {
 
       {/* Voice: one big button, hands-free after the first tap */}
       {canListen() ? (
-        <div className="rounded-2xl border-2 border-slate-200 p-4 flex flex-col gap-3 items-center text-center">
+        <div className="card flex flex-col gap-3 items-center text-center">
+          {/* One-tap language switch: the microphone can only listen in one language at a time */}
+          <label className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+            <span className="font-semibold text-slate-700">User speaks</span>
+            <select
+              aria-label="User language"
+              value={patient.code}
+              onChange={(e) => {
+                const lang = findLanguage(e.target.value);
+                if (session.current) stopListening();
+                setData((prev) => ({ ...prev, patientLang: lang.code, patientLanguage: lang.name }));
+                dataRef.current = { ...dataRef.current, patientLang: lang.code, patientLanguage: lang.name };
+                try { localStorage.setItem("vanisetu.lang", lang.code); } catch { /* ignore */ }
+                warmAll();
+              }}
+              className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2"
+            >
+              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.native} · {l.name}</option>)}
+            </select>
+          </label>
           {(() => {
             const pl = patient.code;
             const speak = bi("speakIn", pl);
@@ -848,7 +870,7 @@ export default function Consultation() {
                   onClick={micButton}
                   disabled={busy}
                   aria-pressed={phase === "listening"}
-                  className={`min-h-[72px] w-full rounded-2xl px-2 text-white text-lg font-bold disabled:opacity-50 ${phase === "listening" ? "bg-teal-700" : "bg-teal-600 hover:bg-teal-700"}`}
+                  className={`mic-btn min-h-[72px] w-full rounded-2xl px-2 text-white text-lg font-bold disabled:opacity-50 ${phase === "listening" ? "listening bg-teal-700" : "bg-gradient-to-r from-teal-600 to-emerald-600"}`}
                 >
                   {phase === "listening" ? (
                     <>✓ {done.en}{done.native && <span className="block text-base font-semibold">{done.native}</span>}</>
@@ -914,8 +936,9 @@ export default function Consultation() {
         const ready = values.length > 0 && values.every((v) => v >= 100);
         return (
           <details className="rounded-2xl border border-slate-200 p-3 text-sm text-slate-600">
-            <summary className="cursor-pointer font-semibold">{ready ? "Translation ready ✓" : values.length ? "Preparing translation…" : "Translation status"}</summary>
+            <summary className="cursor-pointer font-semibold">{ready ? "Translation ready ✓" : values.length ? "Preparing translation…" : "Translation status"} · Voices</summary>
             <div className="mt-2 flex flex-col gap-2">
+              <VoiceCheck codes={[patient.code, doctor.code]} />
               <p>Translation runs inside this browser. The first time a language is used, it is downloaded once.</p>
               {values.length > 0 && (
                 <ul className="text-xs flex flex-wrap gap-x-3">
@@ -935,7 +958,7 @@ export default function Consultation() {
       {/* Sample consultation: about 2 minutes, in the languages chosen for this conversation */}
       <div className="rounded-2xl border-2 border-dashed border-yellow-500 bg-yellow-50 p-3 flex flex-col gap-2">
         <p className="text-xs font-bold text-yellow-900">🏥 TRY A SAMPLE CONSULTATION · about 2 minutes</p>
-        <p className="text-xs text-yellow-900">A complete fever consultation in {patient.name} and {doctor.name}. Order of every exchange: <b>user speaks → VANISETU translates → doctor speaks → VANISETU translates</b>. Ends with the understanding check and summary.</p>
+        <p className="text-xs text-yellow-900">The doctor's lines are a scripted example of what a doctor might say – VANISETU never gives advice, it only translates and checks understanding. A complete fever consultation in {patient.name} and {doctor.name}. Order of every exchange: <b>user speaks → VANISETU translates → doctor speaks → VANISETU translates</b>. Ends with the understanding check and summary.</p>
         {sampleStage && (
           <p className="rounded-xl bg-white p-2 text-base font-semibold text-blue-900" aria-live="polite">Now: {sampleStage}</p>
         )}

@@ -110,3 +110,39 @@ export function conversationName(c: Consultation): string {
   if (topic) return topic[1].endsWith("check") || topic[1].endsWith("follow-up") ? topic[1] : `${topic[1]} consultation`;
   return isMedical(c) ? "Health consultation" : "General discussion";
 }
+
+// Conversation names in each language, so people can read them and find them by speaking their own words.
+const TOPIC_NATIVE: Record<string, Record<string, string>> = {
+  "Chest pain (urgent)": { hi: "सीने में दर्द", kn: "ಎದೆ ನೋವು", te: "ఛాతీ నొప్పి", ta: "நெஞ்சு வலி", mr: "छातीत दुखणे", bn: "বুকে ব্যথা", ml: "നെഞ്ചുവേദന", gu: "છાતીમાં દુખાવો", pa: "ਛਾਤੀ ਵਿੱਚ ਦਰਦ", or: "ଛାତି ଯନ୍ତ୍ରଣା" },
+  "Diabetes follow-up": { hi: "शुगर", kn: "ಸಕ್ಕರೆ ಕಾಯಿಲೆ", te: "షుగర్ వ్యాధి", ta: "சர்க்கரை நோய்", mr: "मधुमेह", bn: "ডায়াবেটিস", ml: "പ്രമേഹം", gu: "ડાયાબિટીસ", pa: "ਸ਼ੂਗਰ", or: "ମଧୁମେହ" },
+  "Blood pressure check": { hi: "बीपी", kn: "ರಕ್ತದೊತ್ತಡ", te: "రక్తపోటు", ta: "இரத்த அழுத்தம்", mr: "रक्तदाब", bn: "রক্তচাপ", ml: "രക്തസമ്മർദ്ദം", gu: "બ્લડ પ્રેશર", pa: "ਬਲੱਡ ਪ੍ਰੈਸ਼ਰ", or: "ରକ୍ତଚାପ" },
+  "Fever": { hi: "बुखार", kn: "ಜ್ವರ", te: "జ్వరం", ta: "காய்ச்சல்", mr: "ताप", bn: "জ্বর", ml: "പനി", gu: "તાવ", pa: "ਬੁਖ਼ਾਰ", or: "ଜ୍ୱର" },
+  "Cough & cold": { hi: "खांसी-जुकाम", kn: "ಕೆಮ್ಮು ಮತ್ತು ನೆಗಡಿ", te: "దగ్గు, జలుబు", ta: "இருமல், சளி", mr: "खोकला-सर्दी", bn: "কাশি ও সর্দি", ml: "ചുമയും ജലദോഷവും", gu: "ઉધરસ અને શરદી", pa: "ਖੰਘ ਅਤੇ ਜ਼ੁਕਾਮ", or: "କାଶ ଓ ସର୍ଦ୍ଦି" },
+  "Stomach pain": { hi: "पेट दर्द", kn: "ಹೊಟ್ಟೆ ನೋವು", te: "కడుపు నొప్పి", ta: "வயிற்று வலி", mr: "पोटदुखी", bn: "পেট ব্যথা", ml: "വയറുവേദന", gu: "પેટમાં દુખાવો", pa: "ਪੇਟ ਦਰਦ", or: "ପେଟ ଯନ୍ତ୍ରଣା" },
+  "Headache": { hi: "सिरदर्द", kn: "ತಲೆನೋವು", te: "తలనొప్పి", ta: "தலைவலி", mr: "डोकेदुखी", bn: "মাথাব্যথা", ml: "തലവേദന", gu: "માથાનો દુખાવો", pa: "ਸਿਰਦਰਦ", or: "ମୁଣ୍ଡବିନ୍ଧା" },
+  "Pain": { hi: "दर्द", kn: "ನೋವು", te: "నొప్పి", ta: "வலி", mr: "वेदना", bn: "ব্যথা", ml: "വേദന", gu: "દુખાવો", pa: "ਦਰਦ", or: "ଯନ୍ତ୍ରଣା" },
+  "Health": { hi: "स्वास्थ्य", kn: "ಆರೋಗ್ಯ", te: "ఆరోగ్యం", ta: "உடல்நலம்", mr: "आरोग्य", bn: "স্বাস্থ্য", ml: "ആരോഗ്യം", gu: "આરોગ્ય", pa: "ਸਿਹਤ", or: "ସ୍ୱାସ୍ଥ୍ୟ" },
+  "General": { hi: "सामान्य बातचीत", kn: "ಸಾಮಾನ್ಯ ಸಂಭಾಷಣೆ", te: "సాధారణ సంభాషణ", ta: "பொது உரையாடல்", mr: "सामान्य संभाषण", bn: "সাধারণ কথোপকথন", ml: "സാധാരണ സംഭാഷണം", gu: "સામાન્ય વાતચીત", pa: "ਆਮ ਗੱਲਬਾਤ", or: "ସାଧାରଣ କଥାବାର୍ତ୍ତା" },
+};
+const CONSULT_WORD: Record<string, string> = { hi: "परामर्श", kn: "ಸಮಾಲೋಚನೆ", te: "సంప్రదింపు", ta: "ஆலோசனை", mr: "सल्ला", bn: "পরামর্শ", ml: "പരിശോധന", gu: "પરામર્શ", pa: "ਸਲਾਹ", or: "ପରାମର୍ଶ" };
+
+function topicKey(c: Consultation): string {
+  const text = [...c.symptoms, ...c.turns.filter((t) => t.speaker !== "system").map((t) => (t.speaker === "patient" ? t.translation : t.original))].join(" ");
+  const topic = TOPICS.find(([re]) => re.test(text));
+  return topic ? topic[1] : isMedical(c) ? "Health" : "General";
+}
+
+// The conversation name in a language ("ಜ್ವರ ಸಮಾಲೋಚನೆ"); empty for English or unknown languages.
+export function conversationNameIn(c: Consultation, lang: string): string {
+  if (lang === "en") return "";
+  const key = topicKey(c);
+  const word = TOPIC_NATIVE[key]?.[lang];
+  if (!word) return "";
+  return key === "General" ? word : `${word} ${CONSULT_WORD[lang] ?? ""}`.trim();
+}
+
+// Every language's name for this conversation's topic – lets a search in any language find it.
+export function topicWordsAllLanguages(c: Consultation): string {
+  const key = topicKey(c);
+  return Object.values(TOPIC_NATIVE[key] ?? {}).join(" ") + " " + Object.values(CONSULT_WORD).join(" ");
+}

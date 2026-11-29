@@ -8,21 +8,45 @@ export type Gender = "female" | "male" | "unknown";
 const FEMALE_NAMES = /female|woman|swara|heera|kalpana|neerja|zira|aria|jenny|priya|veena|lekha|shruti|sapna|pallavi|vani|kajal|aditi|raveena|sangeeta|google/i;
 const MALE_NAMES = /\bmale\b|madhur|hemant|ravi|prabhat|david|guy|mark|kumar|sameer|mohan|rishi|arjun/i;
 
-// Better-sounding voices first: "Natural"/"Online" (Edge, Windows 11), then Google, then the rest.
-function quality(v: SpeechSynthesisVoice): number {
-  if (/natural|neural/i.test(v.name)) return 3;
-  if (/online/i.test(v.name)) return 2;
-  if (/google/i.test(v.name)) return 1;
-  return 0;
+// Natural Indian voices first:
+//  Edge / Windows 11 "Online (Natural)" voices (Microsoft Sapna – Kannada, Shruti – Telugu, Pallavi – Tamil,
+//  Swara – Hindi, Neerja – English India…), then Google voices, then any local voice.
+const FEMALE_INDIAN = /swara|sapna|shruti|pallavi|sobhana|tanishaa|aarohi|dhwani|vaani|neerja|kalpana|heera|sunita|ananya|google/i;
+function quality(v: SpeechSynthesisVoice, lang: string): number {
+  let q = 0;
+  if (v.lang.toLowerCase() === lang.toLowerCase()) q += 10; // exact locale, e.g. kn-IN
+  if (/natural|neural/i.test(v.name)) q += 6;
+  else if (/online/i.test(v.name)) q += 4;
+  else if (/google/i.test(v.name)) q += 3;
+  if (!v.localService) q += 1; // network voices usually sound more natural
+  return q;
 }
 function pickVoice(lang: string, gender: Gender): SpeechSynthesisVoice | undefined {
   if (!("speechSynthesis" in window)) return undefined;
   const base = lang.split("-")[0];
-  const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base)).sort((a, b) => quality(b) - quality(a));
+  const voices = window.speechSynthesis.getVoices()
+    .filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(base))
+    .sort((a, b) => quality(b, lang) - quality(a, lang));
   if (!voices.length) return undefined;
-  if (gender === "female") return voices.find((v) => FEMALE_NAMES.test(v.name) && !MALE_NAMES.test(v.name)) ?? voices[0];
+  if (gender === "female") return voices.find((v) => (FEMALE_NAMES.test(v.name) || FEMALE_INDIAN.test(v.name)) && !MALE_NAMES.test(v.name)) ?? voices[0];
   if (gender === "male") return voices.find((v) => MALE_NAMES.test(v.name)) ?? voices[0];
-  return voices.find((v) => v.lang === lang) ?? voices[0];
+  return voices[0];
+}
+
+// Name of the voice that will be used for a language (shown in the voice check).
+export function voiceNameFor(lang: string): string {
+  return pickVoice(lang, "female")?.name ?? "";
+}
+
+// Resolves when the browser has loaded its voice list (Chrome/Edge load it a moment after the page).
+export function voicesReady(timeoutMs = 1500): Promise<void> {
+  return new Promise((resolve) => {
+    if (!("speechSynthesis" in window)) return resolve();
+    if (window.speechSynthesis.getVoices().length) return resolve();
+    const done = () => { window.speechSynthesis.removeEventListener?.("voiceschanged", done); resolve(); };
+    window.speechSynthesis.addEventListener?.("voiceschanged", done);
+    setTimeout(done, timeoutMs);
+  });
 }
 
 // Reads text aloud. If no voice of the right gender exists, the pitch is adjusted instead.
@@ -43,14 +67,23 @@ const INDIC_BLOCKS: [number, number][] = [
   [0x0980, 0x09ff], [0x0a00, 0x0a7f], [0x0a80, 0x0aff], [0x0b00, 0x0b7f],
   [0x0b80, 0x0bff], [0x0c00, 0x0c7f], [0x0c80, 0x0cff], [0x0d00, 0x0d7f],
 ];
+// Malayalam "chillu" letters are a consonant with no vowel.
+const CHILLU: Record<string, string> = { "\u0D7A": "ण्", "\u0D7B": "न्", "\u0D7C": "र्", "\u0D7D": "ल्", "\u0D7E": "ळ्", "\u0D7F": "क्" };
+// Letters a Hindi voice doesn't pronounce well → nearest letter it does (short e/o, Tamil ழ/ற/ன…).
+const NEAREST: Record<string, string> = {
+  "\u090E": "ए", "\u0912": "ओ", "\u0946": "े", "\u094A": "ो",
+  "\u0934": "ळ", "\u0931": "र", "\u0929": "न", "\u0935\u093C": "व",
+};
 export function toDevanagari(text: string): string {
   let out = "";
   for (const ch of text) {
+    if (CHILLU[ch]) { out += CHILLU[ch]; continue; }
     const cp = ch.codePointAt(0) ?? 0;
     const block = INDIC_BLOCKS.find(([start, end]) => cp >= start && cp <= end);
     if (block) {
       const offset = cp - block[0];
-      out += offset < 0x80 ? String.fromCodePoint(0x0900 + offset) : "";
+      const mapped = offset < 0x80 ? String.fromCodePoint(0x0900 + offset) : "";
+      out += NEAREST[mapped] ?? mapped;
     } else out += ch;
   }
   return out;

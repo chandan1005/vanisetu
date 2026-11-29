@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import PageShell from "../components/PageShell";
 import { addSamples, clearAll, deleteConsultation, getCurrent, listConsultations, setCurrent, upsertConsultation } from "../storage";
 import { sampleConsultations } from "../sampleData";
-import { STATUS_INFO, communicationRisk, consultationTitle, conversationName, formatDate, isMedical } from "../statusInfo";
+import { STATUS_INFO, communicationRisk, consultationTitle, conversationName, conversationNameIn, formatDate, isMedical, topicWordsAllLanguages } from "../statusInfo";
 import { canListen, startListening } from "../speech";
 import { translateText } from "../translator";
 import { detectByScript } from "../detector";
@@ -25,7 +25,7 @@ function score(c: Consultation, query: string): number {
   const q = query.toLowerCase().trim();
   if (!q) return 1;
   const haystack = [
-    c.title ?? conversationName(c), conversationName(c), c.patientName ?? "", c.doctorName ?? "", c.patientLanguage, c.doctorLanguage,
+    c.title ?? conversationName(c), conversationName(c), topicWordsAllLanguages(c), c.patientName ?? "", c.doctorName ?? "", c.patientLanguage, c.doctorLanguage,
     ...c.symptoms, ...c.instructions, ...c.turns.map((t) => `${t.original} ${t.translation}`),
   ].join(" ").toLowerCase();
   const day = new Date(`${c.date}T00:00:00`);
@@ -148,6 +148,9 @@ export default function History() {
             const medical = isMedical(c);
             return (
               <li key={c.id} className="rounded-2xl border border-slate-200 p-4 flex flex-col gap-1">
+                {conversationNameIn(c, c.patientLang ?? "hi") && (
+                  <p className="text-lg font-bold text-teal-900" lang={c.patientLang}>{conversationNameIn(c, c.patientLang ?? "hi")}</p>
+                )}
                 <p className="font-semibold text-blue-900">{c.title ?? conversationName(c)}{c.patientName ? ` · ${c.patientName}` : ""}</p>
                 {c.draft && <p className="text-xs font-semibold text-orange-700">Kept automatically when the app closed (not confirmed)</p>}
                 <p className="text-xs text-slate-500">{consultationTitle(c.id)} · {c.facility}</p>

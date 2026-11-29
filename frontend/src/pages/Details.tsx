@@ -4,7 +4,7 @@ import PageShell from "../components/PageShell";
 import { getConsultation } from "../storage";
 import { speakText, stopSpeaking } from "../speech";
 import { findLanguage } from "../languages";
-import { translateText } from "../translator";
+import { nativeSummary } from "../summaryText";
 import { STATUS_INFO, consultationTitle, conversationName, formatDate } from "../statusInfo";
 import Outcome from "../components/Outcome";
 
@@ -51,11 +51,8 @@ export default function Details() {
       });
     setPlaying(which);
     if (which === "summary") {
-      let text = summaryText;
-      if (userLang.code !== "en") {
-        try { text = await translateText(summaryText, "en", userLang.code); } catch { /* English if the language is not ready */ }
-      }
-      if (!(await say(text, text === summaryText ? "en-IN" : userLang.speech))) setAudioMsg("Audio not available on this device");
+      const text = await nativeSummary(c!);
+      if (!(await say(text, userLang.speech))) setAudioMsg("Audio not available on this device");
     } else if (which === "instructions") {
       if (!(await say(instructionText, userLang.speech))) setAudioMsg("Audio not available on this device");
     } else {
