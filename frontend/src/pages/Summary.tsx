@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageShell from "../components/PageShell";
 import { clearCurrent, deleteConsultation, getCurrent, setCurrent, upsertConsultation } from "../storage";
@@ -14,14 +14,17 @@ import { nativeSummary } from "../summaryText";
 
 export default function Summary() {
   const navigate = useNavigate();
-  // Saved automatically as soon as the summary opens (and updated if the doctor comes back to it).
-  const [saved] = useState<Consultation | null>(() => {
-    const c = getCurrent();
-    if (!c) return null;
-    const stored = upsertConsultation(c);
-    setCurrent({ ...c, savedId: stored.id });
-    return stored;
-  });
+  const [saved, setSaved] = useState<Consultation | null>(() => getCurrent());
+  const saveStarted = useRef(false);
+
+  // Save in an effect, guarded because StrictMode re-runs mount effects in development.
+  useEffect(() => {
+    if (!saved || saveStarted.current) return;
+    saveStarted.current = true;
+    const stored = upsertConsultation(saved);
+    setCurrent({ ...saved, savedId: stored.id });
+    setSaved(stored);
+  }, [saved]);
 
   // A short summary in the user's own language, read aloud on request.
   const [userSummary, setUserSummary] = useState<string>("");

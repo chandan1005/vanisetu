@@ -98,7 +98,13 @@ export default function Consultation() {
   useEffect(() => {
     const save = () => {
       const d = dataRef.current;
-      if (d.turns.length === 0) return;
+      if (
+        d.turns.length === 0 ||
+        ended.current ||
+        d.draft === false ||
+        d.status !== "Not checked" ||
+        window.location.pathname === "/summary"
+      ) return;
       const id = upsertConsultation(d, { draft: true }).id; // safety copy, marked "not confirmed"
       dataRef.current = { ...d, savedId: id };
       setCurrent(dataRef.current);
@@ -330,8 +336,9 @@ export default function Consultation() {
     const code = dataRef.current.patientLang ?? "hi";
     if (keep) {
       const savedNow = upsertConsultation(dataRef.current);
-      dataRef.current = { ...dataRef.current, savedId: savedNow.id };
+      dataRef.current = { ...dataRef.current, savedId: savedNow.id, draft: false };
       setCurrent(dataRef.current);
+      setData(dataRef.current);
       navigate("/summary"); // the summary shows "Saved"; no voice here so nothing overlaps
     } else {
       if (dataRef.current.savedId) deleteConsultation(dataRef.current.savedId);
@@ -496,7 +503,7 @@ export default function Consultation() {
   }
 
   // ---------- Voice: hands-free conversation ----------
-  // Tap once. VANISETU listens; after a pause of about 6 seconds it translates by itself and reads it aloud,
+  // Tap once. VANISETU listens; after 7 seconds of silence it translates by itself and reads it aloud,
   // then listens for the other person, and so on. It only asks a question if it did not understand clearly.
   const autoLoop = useRef(false);
   const discardNext = useRef(false);
@@ -514,7 +521,7 @@ export default function Consultation() {
     discardNext.current = false;
     const d = dataRef.current;
     const lang = findLanguage(speaker === "patient" ? d.patientLang ?? "hi" : d.doctorLang ?? "en").speech;
-    const s = captureSpeech(lang, (heard) => setWords(heard), { onHint: setHint, silenceMs: 6000, hintAfterMs: 3000, noSpeechMs: 25000 });
+    const s = captureSpeech(lang, (heard) => setWords(heard), { onHint: setHint, silenceMs: 7000, hintAfterMs: 3000, noSpeechMs: 25000 });
     session.current = s;
     s.result
       .then(async ({ text, gender, confidence }) => {
@@ -884,7 +891,7 @@ export default function Consultation() {
                   </button>
                 )}
                 <p className="text-xs text-slate-500">
-                  After you stop talking for a few seconds, VANISETU translates by itself and then listens to the other person. Say “end” when the conversation is over.
+                  After 7 seconds without speech, VANISETU translates by itself and then listens to the other person. Say “end” when the conversation is over.
                 </p>
               </>
             );
