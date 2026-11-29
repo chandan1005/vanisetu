@@ -8,9 +8,23 @@ export const GREETING: Record<string, string> = {
   bn: "নমস্কার", ml: "നമസ്കാരം", gu: "નમસ્તે", pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ", or: "ନମସ୍କାର",
 };
 
-type PromptKey = "welcome" | "name" | "saveAsk" | "saved" | "discarded" | "isDoctor" | "startOrPrevious" | "ready" | "translateOrMore" | "endAsk" | "ended" | "shareSoon" | "summarySaved";
+type PromptKey = "clarify" | "switched" | "welcome" | "name" | "saveAsk" | "saved" | "discarded" | "isDoctor" | "startOrPrevious" | "ready" | "translateOrMore" | "endAsk" | "ended" | "shareSoon" | "summarySaved";
 
 const PROMPTS: Record<PromptKey, Record<string, string>> = {
+  clarify: {
+    en: "Sorry, I did not understand clearly. Please say it again. If you speak another language, say its name.",
+    hi: "माफ़ कीजिए, मैं ठीक से समझ नहीं पाया। कृपया फिर से कहिए। अगर आप दूसरी भाषा बोलते हैं, तो उसका नाम बताइए।",
+    kn: "ಕ್ಷಮಿಸಿ, ನನಗೆ ಸರಿಯಾಗಿ ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ. ಬೇರೆ ಭಾಷೆ ಮಾತನಾಡುತ್ತಿದ್ದರೆ, ಅದರ ಹೆಸರು ಹೇಳಿ.",
+    te: "క్షమించండి, నాకు సరిగ్గా అర్థం కాలేదు. దయచేసి మళ్ళీ చెప్పండి. వేరే భాష మాట్లాడితే, దాని పేరు చెప్పండి.",
+    ta: "மன்னிக்கவும், எனக்குச் சரியாகப் புரியவில்லை. தயவுசெய்து மீண்டும் சொல்லுங்கள். வேறு மொழி பேசினால், அதன் பெயரைச் சொல்லுங்கள்.",
+  },
+  switched: {
+    en: "Okay. I will listen and reply in this language now.",
+    hi: "ठीक है। अब मैं इसी भाषा में सुनूँगा और जवाब दूँगा।",
+    kn: "ಸರಿ. ಈಗ ನಾನು ಇದೇ ಭಾಷೆಯಲ್ಲಿ ಕೇಳುತ್ತೇನೆ ಮತ್ತು ಉತ್ತರಿಸುತ್ತೇನೆ.",
+    te: "సరే. ఇప్పుడు నేను ఇదే భాషలో విని సమాధానం ఇస్తాను.",
+    ta: "சரி. இப்போது இதே மொழியில் கேட்டு பதில் சொல்கிறேன்.",
+  },
   welcome: {
     en: "Hello! I am VANISETU. I can help people who speak different languages talk to each other.",
     hi: "नमस्ते! मैं वाणीसेतु हूँ। मैं अलग-अलग भाषा बोलने वाले लोगों की बात करने में मदद करता हूँ।",
@@ -95,15 +109,16 @@ export async function prompt(key: PromptKey, lang: string): Promise<{ text: stri
 // Words people may say. Checked on the raw words (any language) and on the English translation.
 // Language names people say ("Kannada", "कन्नड़", "ಕನ್ನಡ") – a Hindi/English listener understands these well.
 export const LANGUAGE_NAMES: [RegExp, string][] = [
-  [/kannada|kannad|कन्नड|ಕನ್ನಡ/i, "kn"],
-  [/telugu|तेलुगु|తెలుగు/i, "te"],
-  [/tamil|तमिल|தமிழ்/i, "ta"],
-  [/malayalam|मलयालम|മലയാളം/i, "ml"],
+  // "Kannada" is often heard as "Canada" / "कनाडा" by a Hindi or English listener.
+  [/kannada|kannad|kanada|canada|kanara|कन्नड|कनाडा|कन्नडा|ಕನ್ನಡ/i, "kn"],
+  [/telugu|telgu|tellugu|तेलुगु|तेलुगू|तेलगू|తెలుగు/i, "te"],
+  [/tamil|thamil|tamizh|तमिल|தமிழ்/i, "ta"],
+  [/malayalam|malyalam|मलयालम|മലയാളം/i, "ml"],
   [/marathi|मराठी/i, "mr"],
-  [/bengali|bangla|बंगाली|बांग्ला|বাংলা/i, "bn"],
-  [/gujarati|गुजराती|ગુજરાતી/i, "gu"],
-  [/punjabi|panjabi|पंजाबी|ਪੰਜਾਬੀ/i, "pa"],
-  [/odia|oriya|उड़िया|ओड़िया|ओडिया|ଓଡ଼ିଆ/i, "or"],
+  [/bengali|bangla|bangali|bengal|बंगाली|बांग्ला|बंगला|বাংলা/i, "bn"],
+  [/gujarati|gujrati|गुजराती|ગુજરાતી/i, "gu"],
+  [/punjabi|panjabi|punjab|पंजाबी|ਪੰਜਾਬੀ/i, "pa"],
+  [/odia|oriya|odiya|odisha|orissa|उड़िया|ओड़िया|ओडिया|उड़ीसा|ओडिशा|ଓଡ଼ିଆ/i, "or"],
   [/hindi|हिंदी|हिन्दी/i, "hi"],
   [/english|इंग्लिश|अंग्रेज़ी|अंग्रेजी/i, "en"],
 ];

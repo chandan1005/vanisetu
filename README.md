@@ -9,7 +9,7 @@ VANISETU is a voice-first conversation assistant for people who don't share a la
 ## What it does
 
 1. **Greets you by voice, once.** On opening, VANISETU says hello in all 11 languages and asks you to say your language ("Kannada", "Tamil"…) or hello, then asks: start a consultation, or see previous conversations? Name and role are optional at the top of the consultation ("Speaking as: User (Guest)"). ("Tap anywhere to start" appears only if the browser blocks sound.)
-2. **Listens patiently.** It waits through pauses (15 seconds of silence before finishing, or tap "Done speaking"), shows your words live, and when you stop it asks in your language: *"Shall I translate this, or is there anything more?"* Answer by voice or tap.
+2. **Hands-free conversation.** One tap: it listens, translates by itself after a short pause (about 6 s), reads it aloud, then listens to the other person. It only asks a question (in the same language) when it did not understand clearly. Screen texts are in English and the user's language. 
 3. **Detects who spoke and which language.** The doctor's language = doctor; the user's language = user; a new language is picked up automatically. Unsupported languages get a spoken list of supported ones.
 4. **Translates both ways, aloud** (if the device lacks a Telugu/Kannada voice, the text is read by the Hindi voice in Devanagari letters, close to native sounds) – the user's words for the doctor and the doctor's reply for the user – in a voice that matches the speaker (male/female, estimated from pitch).
 5. **Checks risky instructions with the doctor.** Doses, how often, food timing, duration and warnings must be confirmed before translating ("Doctor confirmed: 1 tablet, 2 times a day, after food"). The translation is checked back into English so numbers can't change silently. Prescription shorthand (OD, BD, TDS) is spelled out.
@@ -19,6 +19,13 @@ VANISETU is a voice-first conversation assistant for people who don't share a la
 9. **My Conversations.** Each conversation gets a name ("Fever consultation · Chandan", "General discussion"), with **View, Continue, Delete** (with confirmation) and **Share summary (coming soon)**. Find one by name, illness or words in any language – typed or spoken.
 10. **Sample consultation (2 minutes).** A complete fever consultation – greeting, symptoms, questions, instructions, teach-back, summary – in the chosen languages (Hindi, Kannada, Telugu, Tamil built in and offline).
 11. **Replay in the original language** – summaries in the user's language, full conversations line by line in the language each person spoke.
+
+## Best voice quality
+
+Translations sound native only if the device has a voice for that language. Chrome on Windows usually has only English and Hindi voices, so other languages fall back to the Hindi voice (understandable, but less natural). For the best sound:
+- **Windows:** Settings → Time & language → Language & region → add Kannada / Telugu / Tamil… → Language options → install the speech/voice pack if offered.
+- **Android Chrome:** Settings → Accessibility → Text-to-speech → Google speech engine → install voice data for the language.
+- **Microsoft Edge** offers "Natural" online voices for many Indian languages; VANISETU prefers Natural/Online voices automatically when present.
 
 ## Run it (no keys needed)
 

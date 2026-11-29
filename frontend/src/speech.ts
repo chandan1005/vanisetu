@@ -8,10 +8,17 @@ export type Gender = "female" | "male" | "unknown";
 const FEMALE_NAMES = /female|woman|swara|heera|kalpana|neerja|zira|aria|jenny|priya|veena|lekha|shruti|sapna|pallavi|vani|kajal|aditi|raveena|sangeeta|google/i;
 const MALE_NAMES = /\bmale\b|madhur|hemant|ravi|prabhat|david|guy|mark|kumar|sameer|mohan|rishi|arjun/i;
 
+// Better-sounding voices first: "Natural"/"Online" (Edge, Windows 11), then Google, then the rest.
+function quality(v: SpeechSynthesisVoice): number {
+  if (/natural|neural/i.test(v.name)) return 3;
+  if (/online/i.test(v.name)) return 2;
+  if (/google/i.test(v.name)) return 1;
+  return 0;
+}
 function pickVoice(lang: string, gender: Gender): SpeechSynthesisVoice | undefined {
   if (!("speechSynthesis" in window)) return undefined;
   const base = lang.split("-")[0];
-  const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base));
+  const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base)).sort((a, b) => quality(b) - quality(a));
   if (!voices.length) return undefined;
   if (gender === "female") return voices.find((v) => FEMALE_NAMES.test(v.name) && !MALE_NAMES.test(v.name)) ?? voices[0];
   if (gender === "male") return voices.find((v) => MALE_NAMES.test(v.name)) ?? voices[0];
@@ -91,7 +98,8 @@ export function speakText(
 
   const utterance = new SpeechSynthesisUtterance(say);
   utterance.lang = usedLang;
-  utterance.rate = 0.85; // a little slower for elderly listeners
+  // Native voices at a natural pace (slightly slow for elderly listeners); fallback voices slower and clearer.
+  utterance.rate = voice && voice.lang.toLowerCase().startsWith(base) ? 0.95 : 0.85;
   if (voice) utterance.voice = voice;
   const nameMatches = voice && (gender === "female" ? FEMALE_NAMES.test(voice.name) && !MALE_NAMES.test(voice.name) : MALE_NAMES.test(voice.name));
   if (gender !== "unknown" && !nameMatches) utterance.pitch = gender === "male" ? 0.75 : 1.2;
@@ -215,7 +223,7 @@ async function startPitchTracker(): Promise<PitchTracker | null> {
 }
 
 // ---------- Natural listening ----------
-export type Capture = { text: string; gender: Gender };
+export type Capture = { text: string; gender: Gender; confidence: number };
 export type CaptureSession = { result: Promise<Capture>; stop: () => void };
 
 // Patient listening for real people (elderly, nervous, thinking before speaking):
@@ -234,6 +242,7 @@ export function captureSpeech(
   let interim = "";
   let heard = false;
   let stopped = false;
+  const confidences: number[] = [];
   let lastWords = Date.now();
   const started = Date.now();
   let rec: any = null;
@@ -247,7 +256,8 @@ export function captureSpeech(
     const tracker = await pitchPromise;
     const gender = tracker ? tracker.stop() : "unknown";
     const text = `${finalText} ${interim}`.trim();
-    if (text) resolveFn({ text, gender });
+    const confidence = confidences.length ? confidences.reduce((a, b) => a + b, 0) / confidences.length : 0;
+    if (text) resolveFn({ text, gender, confidence });
     else rejectFn(new Error("no-speech"));
   }
 
@@ -260,8 +270,11 @@ export function captureSpeech(
       interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = String(e.results[i][0].transcript || "");
-        if (e.results[i].isFinal) finalText += (finalText ? " " : "") + t.trim();
-        else interim += t;
+        if (e.results[i].isFinal) {
+          finalText += (finalText ? " " : "") + t.trim();
+          const c = Number(e.results[i][0].confidence);
+          if (c > 0) confidences.push(c);
+        } else interim += t;
       }
       const full = `${finalText} ${interim}`.trim();
       if (full) {

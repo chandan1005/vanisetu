@@ -7,6 +7,11 @@
 | V13 | Sample | Play → Pause → wait → Resume → Stop | Pause keeps position; Stop ends | |
 | V14 | End | Say "end" → "don't save" | Back to Home; not in My Conversations | |
 | V15 | Search | Type "ಜ್ವರ" | Kannada fever conversation found | |
+| H01 | Welcome | Say "Kannada" (even if heard as "Canada") | Kannada chosen | |
+| H02 | Voice | Tap Speak in Kannada, speak, stop talking ~6 s | Translates by itself, reads aloud, then listens to the doctor | |
+| H03 | Voice | Mumble | "Sorry, I did not understand clearly…" in Kannada, then listens again | |
+| H04 | Voice | Say "Telugu" | Switches to Telugu listening and replies | |
+| H05 | Sample | Play sample | "Now:" caption: user speaks → VANISETU translates → doctor speaks → VANISETU translates | |
 | V00 | Welcome | Open app (Chrome, sound on) | Greets in all languages, then listens without a tap; if blocked → "Tap anywhere to start" | |
 | V01 | Welcome | Say "नमस्ते" | Continues in Hindi: "आपका नाम क्या है?" | |
 | V08 | Sample | Choose Kannada user → Play sample | Kannada lines (offline), ends on Summary automatically | |

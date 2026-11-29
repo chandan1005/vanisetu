@@ -153,5 +153,16 @@ Voice consultation prototype: patient and doctor speak different languages; conf
 - [x] /teachback opened directly loads the latest saved conversation with a confirmed instruction (adds samples on a fresh browser) – no dead end
 - [x] Summary: note when the device has no voice for the user's language (Hindi voice reading or English meaning)
 
+## Hands-free voice + language fixes (30 Nov)
+- [x] "Kannada" heard as "Canada"/"कनाडा" now maps to Kannada (plus variants for Telugu, Tamil, Odia, Bengali…)
+- [x] Home: one short female welcome → say your language → start
+- [x] Consultation card in English + user's language (Kannada, Hindi, Telugu, Tamil, Marathi, Bengali…)
+- [x] Hands-free: auto-translate after ~6 s pause (no confirm question), then listen to the doctor, then the user…
+- [x] Clarification only when recognition confidence is low, asked once in the same language
+- [x] Saying a language name ("Telugu") switches that person's language and listening
+- [x] Better voices preferred (Natural/Online/Google); native voices at a natural pace
+- [x] Sample narration: user speaks → VANISETU translates → doctor speaks → VANISETU translates, with "Now:" caption; user male voice, doctor female voice
+- [x] Build + 27/27 checks; browser tests: Canada→Kannada, hands-free loop kn→en→kn, clarify, switch to Telugu, narration order
+
 ## Last session
 Added language picker, live on-device translation, live safety check and live teach-back, Wispr Flow docs. Scripted and live flows tested end to end.

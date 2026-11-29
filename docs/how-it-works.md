@@ -1,13 +1,9 @@
 # How VANISETU works – every flow
 
 ## Flow 0 – Voice welcome (Language → Start)
-1. **Language.** Greets once in all 11 languages and asks for the language name ("Kannada", "Tamil"…) or hello; listens without a tap ("Tap anywhere to start" only if the browser blocks sound). Greeting buttons are a one-tap fallback.
-2. **Start.** Asks in that language: "Shall we start a consultation, or see your previous conversations?" → **🎤 Start Consultation** or **My Conversations** (voice or tap). No name or role screens.
-3. **At the top of the consultation:** "Speaking as: User (Guest) · Add name · I am the doctor" – optional, one tap, available until the first sentence. The consultation always uses the language chosen on Home (Kannada → kn-IN), never silently Hindi.
-
-**App frame:** top bar (← Back · VANISETU · My Conversations) and bottom navigation (Home · Consult · My Conversations), mobile width.
-
-**Voices on devices without a language pack:** if the device has no Telugu/Kannada/… voice, VANISETU re-writes the text letter-for-letter in Devanagari (Indian scripts share one layout) and a Hindi voice reads it with close-to-native sounds. If there is no Hindi voice either, the English meaning is read by an English voice. The screen always shows the native script, and the voice language always matches the voice used.
+1. One short welcome in a **female voice**: "Welcome to VANISETU. Please say your language, for example Kannada, Tamil or Hindi, and I will translate for you." Then it listens. Language names are matched even when the listener mishears them ("Canada"/"कनाडा" → Kannada, "तेलुगू" → Telugu, "उड़ीसा" → Odia…). Greeting buttons are a one-tap fallback.
+2. "Shall we start a consultation, or see your previous conversations?" → Start Consultation / My Conversations.
+3. Top of the consultation: "Speaking as: User (Guest) · Add name · I am the doctor" (optional).
 
 ## Flow 1 – Start
 1. **Home**: the doctor sets up once: patient name (optional), patient language (default **Hindi**; switches automatically), doctor name and doctor language (default English).
@@ -27,21 +23,15 @@ The demo lines themselves are fixed: a Hindi patient sentence and an English doc
 3. Choose **1 tablet, two times a day (after food)** → "AI translation (confirmed): Take one tablet two times a day, after food" + "Confirmed: 1 tablet, two times a day (after food)". Read aloud to the patient.
 4. **Repeat** closes the popup without translating (doctor speaks again).
 
-## Flow 3 – Speaking naturally (real users)
-The doctor holds the phone; the patient only speaks.
-1. The big card says **🎤 Speak in Hindi** – *"Ravi, tell the doctor how you are feeling. VANISETU will translate automatically."* Tap **Tap to speak**.
-2. VANISETU **waits up to 25 seconds** for the person to start, keeps listening through pauses, shows "I'm listening. Please continue – or tap Done speaking" after 4 s of silence, and only finishes after **15 seconds of silence** (or **■ Done speaking**).
-3. It shows **"Ravi said: …"** and **asks aloud in their language**: *"क्या मैं इसका अनुवाद करूँ? या आप कुछ और कहना चाहते हैं?"* The person can answer by voice ("haan" → translate, "aur/nahi" → keep talking) or tap **✓ Translate**, **+ Say more** or **↺ Say again**.
-4. The translation appears for the other person and is **read aloud in their language**, in a voice that matches the speaker (male/female estimated from voice pitch).
-5. The card then invites the other person: **"🎤 Speak in English – Dr. Demo, give your reply. VANISETU will translate it into Hindi."** No "switch" buttons: if VANISETU guessed the wrong person, tap **"This was Dr. Demo, not Ravi"** on the confirmation card.
-
-**Who and which language:** the doctor's language means the doctor and the patient's language means the patient. If someone speaks a new language, VANISETU says "Ravi is speaking Kannada. VANISETU will use Kannada from now on." This works for the doctor too.
-
-**Safety for doctor instructions:** doses, frequency, food timing, duration and warnings must be confirmed by the doctor before translating. The bubble shows **"Doctor confirmed: 1 tablet, two times a day (after food)"**, so nothing is inferred silently. After translating, VANISETU **translates the patient's version back to English** and warns if a number or detail may have changed.
-
-**Never English by mistake:** if a translation can't be made yet, VANISETU shows "Not translated yet" and an orange **Prepare Hindi and translate** button – it never shows the patient English instead.
-
-**Saved automatically:** every sentence is saved on the device immediately. If the app is closed or the phone switches off, Home shows **"Unfinished consultation with Ravi – Continue"**. Starting a new consultation saves the old one to history first. The summary saves itself.
+## Flow 3 – Hands-free conversation (real users)
+1. The card is shown **in English and in the user's language** (e.g. "🎤 ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ / Speak in Kannada – tell the doctor how you are feeling, I will translate").
+2. Tap **🎤 Speak in Kannada** once. VANISETU listens in the user's language; words appear live. After **about 6 seconds of silence** it translates **by itself** and reads it aloud for the doctor – no "shall I translate?" question, no typing.
+3. Then it **listens to the doctor automatically** (doctor's language), translates the reply into the user's language and reads it aloud, then listens to the user again – a hands-free loop.
+4. It only asks something when needed: if it did not understand clearly (low recognition confidence), it says in the same language: "Sorry, I did not understand clearly. Please say it again. If you speak another language, say its name." – once – then listens again.
+5. **Another language:** if the user says a language name on its own ("Telugu", "ತೆಲುಗು", "తెలుగు"), VANISETU switches that person to Telugu, says so in Telugu, and listens in Telugu. Typed/dictated text in another script switches automatically. (A browser microphone set to Kannada cannot itself recognise spoken Telugu words – saying the language name is the reliable way.)
+6. Doctor instructions with doses still pause for the **Quick check with the doctor** (one tap), then the loop continues.
+7. **✓ Done – translate now** finishes early; **■ Stop listening** pauses the loop. Say "end" to finish (save / don't save).
+8. Voices: the greeting is female; translations use a voice matching the speaker (male/female from voice pitch). Natural/Online voices are preferred. Without a native voice, the Hindi voice reads the text in Devanagari letters (sounds less native) – install a native voice for the best sound (see README).
 
 ## Flow 4 – Teach-back
 1. **Check understanding** (enabled after a confirmed instruction) → shows the instruction in the patient's language.
@@ -96,6 +86,9 @@ Details → "▶ Summary" and "▶ Instructions" are read in the user's language
 
 ## Closing a session
 Say "end", tap "End conversation", or stay silent (60 s: "I have not heard anyone for a while…"; 2 min: closing). VANISETU then asks **"Would you like to save this conversation?"** – say "save" / "don't save" or tap **💾 Save / Don't save**. No answer for 1 minute → saved (safer than losing it). If the tab closes or the phone locks mid-conversation, a safety copy is kept and marked "Kept automatically when the app closed (not confirmed)" in My Conversations; delete it there if unwanted.
+
+## Sample consultation narration
+Every exchange is shown and spoken in order, with a "Now:" caption: **🧑 user speaks (Kannada, male voice) → 🤖 VANISETU translates into English → 🩺 doctor speaks (English, female voice) → 🤖 VANISETU translates into Kannada**.
 
 ## Sample player
 ▶ Play · ⏸ Pause (keeps the exact position) · ▶ Resume · ■ Stop (ends immediately, nothing more is added).

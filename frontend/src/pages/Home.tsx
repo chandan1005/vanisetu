@@ -65,30 +65,22 @@ export default function Home() {
     greeted.current = true;
     setNeedTap(false);
     warmUpDetector();
-    const order = ["en", "hi", "kn", "ta", "te", "mr", "bn", "ml", "gu", "pa", "or"];
-    let blocked = false;
-    order.forEach((code, i) => {
-      // No voice for this language on the device? Read it with the Hindi voice in Devanagari letters.
-      const native = hasVoiceFor(code) || !hasVoiceFor("hi");
-      const u = new SpeechSynthesisUtterance(code === "en" ? "Hello! Welcome to Vaani Setu." : native ? GREETING[code] : toDevanagari(GREETING[code]));
-      u.lang = native ? findLanguage(code).speech : "hi-IN";
-      u.rate = 0.9;
-      u.onerror = (e) => {
-        if ((e as SpeechSynthesisErrorEvent).error === "not-allowed" && !blocked) {
-          blocked = true;
+    // One short welcome in a female voice, then listen for the language name.
+    const startedAt = Date.now();
+    speakText(
+      "Welcome to VANISETU. Please say your language, for example Kannada, Tamil or Hindi, and I will translate for you.",
+      "en-IN",
+      () => {
+        // An immediate end means the browser blocked sound: ask for one tap instead.
+        if (Date.now() - startedAt < 250) {
           greeted.current = false;
           setNeedTap(true);
+          return;
         }
-      };
-      window.speechSynthesis.speak(u);
-      if (i === order.length - 1) {
-        const ask = new SpeechSynthesisUtterance("Please say the name of your language, like Kannada, Tamil or Hindi, or just say hello.");
-        ask.lang = "en-IN";
-        ask.rate = 0.9;
-        ask.onend = () => listenForLanguage();
-        window.speechSynthesis.speak(ask);
-      }
-    });
+        listenForLanguage();
+      },
+      "female"
+    );
   }
 
   // A Hindi/English listener understands language names ("Kannada", "कन्नड़") reliably.
@@ -193,7 +185,7 @@ export default function Home() {
               <h1 className="mt-1 text-2xl font-bold text-blue-900">Welcome to VANISETU</h1>
               <p className="mt-2 text-slate-700">I can help people speaking different languages communicate.</p>
             </div>
-            <p className="text-lg font-semibold text-slate-800">🎤 Say the name of your language, or say hello</p>
+            <p className="text-lg font-semibold text-slate-800">🎤 Say your language – for example “Kannada”, “Tamil”, “Hindi”</p>
             {listeningBox || (canListen() && (
               <button onClick={() => { stopSpeaking(); listenForLanguage(); }} className="min-h-[64px] w-full rounded-2xl bg-teal-600 text-xl font-bold text-white">🎤 Tap and speak</button>
             ))}
