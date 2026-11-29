@@ -22,3 +22,6 @@ Words like chest pain, breathing difficulty, fainting, seizure, heavy bleeding o
 
 **Have you tested with doctors or patients?**
 Only say what you have actually done. If nothing yet: "Not yet; a pilot with one clinic serving migrant workers is the next step."
+
+**Why do some languages sound less natural on some laptops?**
+Speech output uses the voices installed in the browser/OS. Edge and Android include natural Indian voices; plain Chrome on Windows often has only English and Hindi, so VANISETU uses the Hindi voice as a fallback and always shows the native text. We chose not to stream audio from unofficial cloud endpoints, to keep patient words on the device.

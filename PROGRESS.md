@@ -164,5 +164,33 @@ Voice consultation prototype: patient and doctor speak different languages; conf
 - [x] Sample narration: user speaks → VANISETU translates → doctor speaks → VANISETU translates, with "Now:" caption; user male voice, doctor female voice
 - [x] Build + 27/27 checks; browser tests: Canada→Kannada, hands-free loop kn→en→kn, clarify, switch to Telugu, narration order
 
+## Native-language summary + voices (30 Nov)
+- [x] Summary opens with the user's own language: "ನಿಮ್ಮ ಸಾರಾಂಶ / Your summary", "What you told the doctor" (their own words), "What the doctor told you" (in their language); English record "For the doctor" below
+- [x] Summary text built from what was said + written phrases (hi/kn/te/ta/mr/bn) – works offline, no English mixed in
+- [x] Details replay uses the same native summary
+- [x] Only real symptom lines recorded as symptoms (not "Hello doctor")
+- [x] Voice check panel: ✅ natural voice / ⚠️ Hindi-voice fallback per language, with ▶ Test
+- [x] "For you · ನಿಮಗಾಗಿ" label on translations for the user
+- [x] Tap overlay can't loop; top bar "📂 My Conversations" on one line
+- [x] Removed unused components/Placeholder.tsx
+
+## Native voices, all-language texts, notebook fixes (30 Nov)
+- [x] Voice choice: exact locale + "Online (Natural)" / Google voices first (e.g. Microsoft Sapna – Kannada in Edge); waits for the voice list before the greeting
+- [x] Better fallback re-writing for Hindi voice (short e/o, Tamil ழ/ற/ன, Malayalam chillu)
+- [x] Written screen texts, prompts and the full sample consultation for Marathi, Bengali, Malayalam, Gujarati, Punjabi, Odia (offline, no English substitution)
+- [x] "User speaks" language switch on the consultation card (mic follows it at once)
+- [x] No overlapping voices: speech stops on every page change; no voice while saving; greeting once per visit
+- [x] Step bar caption explains Speak / Doctor check / Verify / Summary; sample says the doctor lines are scripted, VANISETU never advises
+- [x] Conversation names in the user's language on My Conversations; search in any language finds them (ಜ್ವರ / बुखार → fever)
+- [x] UI polish: teal gradient top bar, soft cards, pulsing mic while listening; voice check shows the voice name
+
+## Final pre-submission pass (30 Nov)
+- [x] docker-compose port 3000:80 (app at http://localhost:3000), docs updated
+- [x] README rewritten: run, judge tour, how it works, Wispr Flow use, dependencies + fallbacks, hackathon checklist, limits
+- [x] Unknown URLs redirect to Home (no blank page)
+- [x] Route sweep (Chrome-like and Firefox-like browsers): no console errors, no blank screens, bottom bar never covers the last button
+- [x] Decided NOT to add the unofficial Google translate_tts audio endpoint (undocumented, may be blocked, would send patient words to a third party)
+- FEATURE FREEZE: only bug fixes from here
+
 ## Last session
 Added language picker, live on-device translation, live safety check and live teach-back, Wispr Flow docs. Scripted and live flows tested end to end.

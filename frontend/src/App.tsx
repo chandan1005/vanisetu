@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router-dom";
 import { stopSpeaking } from "./speech";
 import Home from "./pages/Home";
 import Consultation from "./pages/Consultation";
@@ -26,6 +26,7 @@ export default function App() {
         <Route path="/summary" element={<Summary />} />
         <Route path="/history" element={<History />} />
         <Route path="/history/:id" element={<Details />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

@@ -2,6 +2,8 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "5173:80"
+      - "3000:80"
     environment:
       - VITE_MOCK_MODE=true
+      # Shown in the startup message. Change it together with the port above if 3000 is busy.
+      - APP_URL=http://localhost:3000

@@ -23,7 +23,7 @@
 | V05 | History | My Conversations → search "insulin" | Only the insulin conversation | |
 | V06 | History | Delete / Continue | Deletes after confirm / reopens conversation | |
 | V07 | Idle | Stay silent 60 s | "Are you still talking?" card + spoken question; 120 s → summary | |
-| T01 | Setup | No .env, `docker compose up --build`, open localhost:5173 | Home loads; "AI key not set"; live translation status shown | |
+| T01 | Setup | No .env, `docker compose up --build`, open localhost:3000 | Home loads; "AI key not set"; live translation status shown | |
 | T02 | Home | Pick Patient Hindi, Doctor English → Start Consultation | Header shows Hindi (हिन्दी) and English | |
 | T03 | Home | My Consultations | List opens | |
 | T04 | Demo | Patient: Hold to speak | Bubble "demo", AI translation "I have had fever for three days" | |
