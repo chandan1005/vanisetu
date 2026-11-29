@@ -1,20 +1,9 @@
 {
-  "id": "/",
-  "name": "VaniSetu – No Patient Lost in Translation",
-  "short_name": "VaniSetu",
+  "name": "VANISETU",
+  "short_name": "VANISETU",
   "description": "Voice-first consultation safety prototype. No Patient Lost in Translation.",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#ffffff",
-  "theme_color": "#0f766e",
-  "categories": ["health", "medical"],
-  "icons": [
-    {
-      "src": "/icons/vanisetu.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
+  "theme_color": "#0f766e"
 }

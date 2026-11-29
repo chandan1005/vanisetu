@@ -133,5 +133,25 @@ Voice consultation prototype: patient and doctor speak different languages; conf
 - [x] End of session asks "Would you like to save this conversation?" (Save / Don't save, voice or tap); safety copy on app close marked "not confirmed"
 - [x] Pronunciation: "Vaani Setu" in every language
 
+## Streamlined flow + voice fallbacks (30 Nov)
+- [x] Home: Language → Start Consultation / My Conversations (name/role screens removed)
+- [x] "Speaking as: User (Guest) · Add name · I am the doctor" strip at the top of the consultation
+- [x] Consultation always uses the Home language (localStorage vanisetu.lang) for listening (kn-IN, te-IN…)
+- [x] TTS fallback: utterance.lang = voice actually used; no native voice → Devanagari transliteration read by Hindi voice → else English meaning by English voice; safety timer so onEnd never hangs
+- [x] Mobile app frame: top bar + bottom navigation (Home · Consult · My Conversations), max width 430 px
+- [x] Build passes, 27/27 checks
+
+## QA audit follow-up (30 Nov)
+- [x] Expected answer stored on the record when the doctor confirms (shown in history before teach-back)
+- [x] Clear note when a language has no voice on the device (Hindi-voice reading or English meaning)
+- [x] Summary card never near-empty ("Problem: not described yet", "No medicine instructions were given")
+- [x] Step bar marked as progress only (not buttons)
+- Audit items already fixed or not bugs: teach-back reads expectedUnderstanding/liveFacts (works); "kn" → "kn-IN" via languages.ts; #typed has a <label>; sample is written in kn/te/ta/hi; Share stays "coming soon" by decision
+
+## Post-fix QA follow-up (30 Nov)
+- [x] My Conversations cards: View / Continue / Delete only (no disabled Share button); sharing shown once as "Coming next" note
+- [x] /teachback opened directly loads the latest saved conversation with a confirmed instruction (adds samples on a fresh browser) – no dead end
+- [x] Summary: note when the device has no voice for the user's language (Hindi voice reading or English meaning)
+
 ## Last session
 Added language picker, live on-device translation, live safety check and live teach-back, Wispr Flow docs. Scripted and live flows tested end to end.

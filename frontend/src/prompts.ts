@@ -38,7 +38,7 @@ const PROMPTS: Record<PromptKey, Record<string, string>> = {
     te: "మీరు డాక్టరా?", mr: "तुम्ही डॉक्टर आहात का?", bn: "আপনি কি ডাক্তার?",
   },
   startOrPrevious: {
-    en: "Shall we start a new conversation, or see your previous conversations?",
+    en: "Shall we start a consultation, or see your previous conversations?",
     hi: "क्या हम नई बातचीत शुरू करें, या आप पिछली बातचीत देखना चाहते हैं?",
     kn: "ಹೊಸ ಸಂಭಾಷಣೆ ಪ್ರಾರಂಭಿಸೋಣವೇ, ಅಥವಾ ಹಿಂದಿನ ಸಂಭಾಷಣೆಗಳನ್ನು ನೋಡಬೇಕೇ?",
     ta: "புதிய உரையாடலைத் தொடங்கலாமா, அல்லது முந்தைய உரையாடல்களைப் பார்க்க வேண்டுமா?",
@@ -78,17 +78,18 @@ const PROMPTS: Record<PromptKey, Record<string, string>> = {
 };
 
 // Returns the prompt in the language, translating on the device if needed (English if that fails).
-export async function prompt(key: PromptKey, lang: string): Promise<{ text: string; lang: string }> {
+export async function prompt(key: PromptKey, lang: string): Promise<{ text: string; lang: string; en: string }> {
+  const en = PROMPTS[key].en;
   const written = PROMPTS[key][lang];
-  if (written) return { text: written, lang };
+  if (written) return { text: written, lang, en };
   if (lang !== "en") {
     try {
-      return { text: await translateText(PROMPTS[key].en, "en", lang), lang };
+      return { text: await translateText(PROMPTS[key].en, "en", lang), lang, en };
     } catch {
       /* fall back to English */
     }
   }
-  return { text: PROMPTS[key].en, lang: "en" };
+  return { text: en, lang: "en", en };
 }
 
 // Words people may say. Checked on the raw words (any language) and on the English translation.

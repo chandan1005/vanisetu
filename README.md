@@ -8,10 +8,10 @@ VANISETU is a voice-first conversation assistant for people who don't share a la
 
 ## What it does
 
-1. **Greets you by voice, once.** On opening, VANISETU says hello in all 11 languages and asks you to say your language ("Kannada", "Tamil"…) or hello, then continues in it: your name (optional), whether you are the doctor, and start or previous conversations. ("Tap anywhere to start" appears only if the browser blocks sound.)
+1. **Greets you by voice, once.** On opening, VANISETU says hello in all 11 languages and asks you to say your language ("Kannada", "Tamil"…) or hello, then asks: start a consultation, or see previous conversations? Name and role are optional at the top of the consultation ("Speaking as: User (Guest)"). ("Tap anywhere to start" appears only if the browser blocks sound.)
 2. **Listens patiently.** It waits through pauses (15 seconds of silence before finishing, or tap "Done speaking"), shows your words live, and when you stop it asks in your language: *"Shall I translate this, or is there anything more?"* Answer by voice or tap.
 3. **Detects who spoke and which language.** The doctor's language = doctor; the user's language = user; a new language is picked up automatically. Unsupported languages get a spoken list of supported ones.
-4. **Translates both ways, aloud** – the user's words for the doctor and the doctor's reply for the user – in a voice that matches the speaker (male/female, estimated from pitch).
+4. **Translates both ways, aloud** (if the device lacks a Telugu/Kannada voice, the text is read by the Hindi voice in Devanagari letters, close to native sounds) – the user's words for the doctor and the doctor's reply for the user – in a voice that matches the speaker (male/female, estimated from pitch).
 5. **Checks risky instructions with the doctor.** Doses, how often, food timing, duration and warnings must be confirmed before translating ("Doctor confirmed: 1 tablet, 2 times a day, after food"). The translation is checked back into English so numbers can't change silently. Prescription shorthand (OD, BD, TDS) is spelled out.
 6. **Verifies understanding (teach-back).** The user repeats the instruction in their own words; every detail must be there. "Yes"/"haan" alone never counts.
 7. **Flags urgent words** (chest pain, breathing difficulty, stroke signs…) for the doctor. It flags; it never diagnoses.

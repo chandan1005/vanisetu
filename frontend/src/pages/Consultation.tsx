@@ -42,7 +42,16 @@ type Phase = "idle" | "listening" | "confirm";
 
 export default function Consultation() {
   const navigate = useNavigate();
-  const [data, setData] = useState<ConsultationData>(() => getCurrent() ?? newConsultation());
+  // Uses the language chosen on Home (never silently Hindi when the user picked Kannada).
+  const [data, setData] = useState<ConsultationData>(() => {
+    const existing = getCurrent();
+    if (existing) return existing;
+    let code = "hi";
+    try { code = localStorage.getItem("vanisetu.lang") || "hi"; } catch { /* ignore */ }
+    const fresh = newConsultation(code, code === "en" ? "hi" : "en");
+    setCurrent(fresh);
+    return fresh;
+  });
   const [status, setStatus] = useState("Ready");
   const [typed, setTyped] = useState("");
   const [note, setNote] = useState("");
@@ -54,7 +63,6 @@ export default function Consultation() {
     return last ? other(last.speaker as Who) : "patient";
   });
   const [phase, setPhase] = useState<Phase>("idle");
-  const [capturePaused, setCapturePaused] = useState(false);
   const [words, setWords] = useState("");
   const [hint, setHint] = useState("");
   const [captured, setCaptured] = useState<{ text: string; speaker: Who; gender: Gender } | null>(null);
@@ -128,15 +136,19 @@ export default function Consultation() {
   }
 
   // Reads a translation aloud in the listener's language, in a voice that matches the speaker.
-  function sayTranslation(text: string, toCode: string, speaker: Who) {
+  function sayTranslation(text: string, toCode: string, speaker: Who, english?: string) {
     const d = dataRef.current;
     const gender = (speaker === "patient" ? d.patientGender : d.doctorGender) ?? "unknown";
     const target = findLanguage(toCode);
     const voices = "speechSynthesis" in window ? window.speechSynthesis.getVoices() : [];
     if (voices.length && !voices.some((v) => v.lang.toLowerCase().startsWith(toCode))) {
-      setNote(`No ${target.name} voice is installed on this device, so the translation is shown on screen. (Windows: Settings → Time & language → Speech → add ${target.name}.)`);
+      setNote(
+        voices.some((v) => v.lang.toLowerCase().startsWith("hi"))
+          ? `No ${target.name} voice on this device: the ${target.name} text is read by the Hindi voice (close to native sounds). The ${target.name} text is on screen.`
+          : `No ${target.name} voice on this device: the meaning is read in English. The ${target.name} text is on screen.`
+      );
     }
-    speakText(text, target.speech, undefined, gender);
+    speakText(text, target.speech, undefined, gender, false, english);
   }
 
   // Translates English text for a listener. Returns null if it cannot (never shows English instead).
@@ -202,11 +214,11 @@ export default function Consultation() {
         }
         const translation = await translateText(text, from, to);
         addTurns([{ speaker, original: text, translation, live: true, time: nowTime() }]);
-        sayTranslation(translation, to, speaker);
+        sayTranslation(translation, to, speaker, english);
       } else {
         const translation = await translateText(text, from, to);
         addPatientTurn(text, translation, english, true);
-        sayTranslation(translation, to, speaker);
+        sayTranslation(translation, to, speaker, english);
       }
       setRetry(null);
       setNote(`✓ Translated. ${nameOf(other(speaker))} can reply now.`);
@@ -446,7 +458,7 @@ export default function Consultation() {
         let finished = false;
         const end = () => { if (!finished) { finished = true; clearInterval(poll); setTimeout(resolve, 700); } };
         const startedAt = Date.now();
-        const ok = speakText(heard as string, findLanguage(listener).speech, end);
+        const ok = speakText(heard as string, findLanguage(listener).speech, end, undefined, false, l.en);
         const poll = setInterval(() => {
           if (!sampleRunning.current) end();
           else if (!samplePaused.current && !window.speechSynthesis?.speaking && Date.now() - startedAt > 1500) end();
@@ -468,7 +480,6 @@ export default function Consultation() {
     stopSpeaking();
     setNote("");
     setWords(append);
-    setCapturePaused(false);
     setPhase("listening");
     setStatus("Listening…");
     const lang = speaker === "patient" ? patient.speech : doctor.speech;
@@ -478,7 +489,6 @@ export default function Consultation() {
     s.result
       .then(({ text, gender }) => {
         session.current = null;
-        setCapturePaused(false);
         const full = `${append} ${text}`.trim();
         if (!append) {
           void handleCommand(full, speaker).then((wasCommand) => {
@@ -499,7 +509,6 @@ export default function Consultation() {
       })
       .catch(() => {
         session.current = null;
-        setCapturePaused(false);
         setStatus("Ready");
         if (append) {
           setCaptured({ text: append, speaker, gender: "unknown" });
@@ -517,6 +526,7 @@ export default function Consultation() {
     const p = await prompt("translateOrMore", lang.code);
     const question = p.text;
     const voice = findLanguage(p.lang).speech;
+    const questionEn = p.en;
     const token = ++askToken.current;
     speakText(question, voice, () => {
       if (askToken.current !== token) return;
@@ -530,7 +540,7 @@ export default function Consultation() {
           else if (YES.test(reply)) confirmCaptured();
         })
         .catch(() => undefined); // no answer: the buttons stay on screen
-    });
+    }, "unknown", false, questionEn);
   }
 
   function confirmCaptured() {
@@ -568,23 +578,6 @@ export default function Consultation() {
       return;
     }
     startCapture(turn);
-  }
-
-  function pauseCapture() {
-    session.current?.pause();
-    setCapturePaused(true);
-    setStatus("Paused");
-  }
-
-  function resumeCapture() {
-    session.current?.resume();
-    setCapturePaused(false);
-    setStatus("Listening…");
-  }
-
-  function stopCapture() {
-    session.current?.stop();
-    setCapturePaused(false);
   }
 
   // ---------- Typed / dictated text ----------
@@ -649,9 +642,9 @@ export default function Consultation() {
         { speaker: "doctor", original, translation: out, confirmed: true, confirmedAs: option, time: nowTime() },
         sys(`Confirmed by the doctor: ${option}`),
       ],
-      { instructions: [out], expectedUnderstanding: expectedFor(option), liveFacts: factsFor(option) }
+      { instructions: [out], expectedUnderstanding: expectedFor(option), liveFacts: factsFor(option), teachBack: { ...dataRef.current.teachBack, expected: factsFor(option).map((f) => f.split(": ")[1]).join(", ") } }
     );
-    sayTranslation(out, patientCode, "doctor");
+    sayTranslation(out, patientCode, "doctor", english);
     void checkTranslation(out, patientCode, factsFor(option));
     setTurn("patient");
     setStatus("Ready");
@@ -670,9 +663,9 @@ export default function Consultation() {
           { speaker: "doctor", original, translation, confirmed: true, live: true, confirmedAs: facts.map((f) => f.split(": ")[1]).join(", "), time: nowTime() },
           sys(`Confirmed by the doctor: ${facts.join(", ")}`),
         ],
-        { instructions: [translation], expectedUnderstanding: "live", liveFacts: facts }
+        { instructions: [translation], expectedUnderstanding: "live", liveFacts: facts, teachBack: { ...dataRef.current.teachBack, expected: facts.filter((f) => !f.startsWith("time:")).map((f) => f.split(": ")[1]).join(", ") } }
       );
-      sayTranslation(translation, to, "doctor");
+      sayTranslation(translation, to, "doctor", pending.english);
       void checkTranslation(translation, to, facts);
       setTurn("patient");
     } catch {
@@ -687,10 +680,50 @@ export default function Consultation() {
   }
 
   const busy = status !== "Ready" && phase !== "listening";
+
+  // "Speaking as" – optional name and role, right at the start (defaults to User · Guest).
+  const [editingName, setEditingName] = useState(false);
+  const deviceIsDoctor = Boolean(data.ownerIsDoctor);
+  function switchRole() {
+    if (data.turns.length > 0) return;
+    setData((prev) => {
+      const ownLang = prev.ownerIsDoctor ? prev.doctorLang ?? "en" : prev.patientLang ?? "hi";
+      return prev.ownerIsDoctor
+        ? { ...prev, ownerIsDoctor: false, patientLang: ownLang, patientLanguage: findLanguage(ownLang).name, patientName: prev.doctorName === "Dr. Demo" ? "" : prev.doctorName, doctorLang: ownLang === "en" ? "hi" : "en", doctorLanguage: ownLang === "en" ? "Hindi" : "English", doctorName: "Dr. Demo" }
+        : { ...prev, ownerIsDoctor: true, doctorLang: ownLang, doctorLanguage: findLanguage(ownLang).name, doctorName: prev.patientName || "Doctor", doctor: prev.patientName || "Doctor", patientLang: ownLang === "hi" ? "en" : "hi", patientLanguage: ownLang === "hi" ? "English" : "Hindi", patientName: "", patientAuto: true };
+    });
+  }
   const speakerLang = turn === "patient" ? patient : doctor;
 
   return (
-    <PageShell title="Consultation" step={data.instructions.length ? 2 : pending ? 1 : 0}>
+    <PageShell title="Consultation" back="/" step={data.instructions.length ? 2 : pending ? 1 : 0}>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 px-3 py-2 text-sm">
+        <span>
+          Speaking as: <b>{deviceIsDoctor ? `${dName} (doctor)` : `${data.patientName || "User (Guest)"}`}</b>
+        </span>
+        {editingName ? (
+          <input
+            autoFocus
+            aria-label="Your name"
+            placeholder="Your name"
+            className="min-h-[36px] w-32 rounded-xl border-2 border-slate-300 px-2"
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v) setData((prev) => (prev.ownerIsDoctor ? { ...prev, doctorName: v, doctor: v } : { ...prev, patientName: v }));
+              setEditingName(false);
+            }}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          />
+        ) : (
+          <span className="flex gap-2">
+            <button onClick={() => setEditingName(true)} className="text-teal-700 underline">Add name</button>
+            {data.turns.length === 0 && (
+              <button onClick={switchRole} className="text-teal-700 underline">{deviceIsDoctor ? "I am the user" : "I am the doctor"}</button>
+            )}
+          </span>
+        )}
+      </div>
+
       <div className="rounded-2xl bg-blue-50 p-3 text-center text-blue-900">
         <p className="font-semibold">{pName} · {patient.name} ({patient.native})</p>
         <p className="text-sm">⇄</p>
@@ -804,17 +837,9 @@ export default function Consultation() {
               {phase === "listening" && (
                 <>
                   <p className="min-h-[48px] w-full rounded-xl bg-slate-50 p-2 text-xl text-blue-900" aria-live="polite">
-                    {words || (capturePaused ? "Paused." : "Listening… take your time.")}
+                    {words || "Listening… take your time."}
                   </p>
                   {hint && <p className="text-sm font-semibold text-teal-800">{hint}</p>}
-                  <div className="flex w-full gap-2">
-                    {capturePaused ? (
-                      <button onClick={resumeCapture} className="flex-1 min-h-[48px] rounded-2xl bg-teal-600 text-white font-semibold">▶ Resume</button>
-                    ) : (
-                      <button onClick={pauseCapture} className="flex-1 min-h-[48px] rounded-2xl border-2 border-teal-600 text-teal-800 font-semibold">⏸ Pause</button>
-                    )}
-                    <button onClick={stopCapture} className="flex-1 min-h-[48px] rounded-2xl border-2 border-red-300 text-red-700 font-semibold">■ Stop</button>
-                  </div>
                 </>
               )}
               <button

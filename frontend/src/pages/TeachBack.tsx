@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageShell from "../components/PageShell";
 import { checkTeachBack, reExplain, scriptedRepeat } from "../mockAI";
-import { getCurrent, setCurrent } from "../storage";
+import { addSamples, getCurrent, listConsultations, setCurrent } from "../storage";
+import { sampleConsultations } from "../sampleData";
 import { canListen, speakText, startListening, type Listening } from "../speech";
 import { findLanguage } from "../languages";
 import { translateText, warmUp } from "../translator";
@@ -12,6 +13,25 @@ import { verificationRows } from "../statusInfo";
 
 export default function TeachBack() {
   const navigate = useNavigate();
+  // If the open conversation has no confirmed instruction yet, use the latest saved one that has.
+  const [fromHistory] = useState(() => {
+    const open = getCurrent();
+    if (open && open.expectedUnderstanding) return false;
+    let latest = listConsultations().find((c) => c.expectedUnderstanding && c.instructions.length > 0);
+    // Fresh browser (e.g. a judge opening /teachback directly): load the sample conversations first.
+    if (!latest) {
+      let seeded = true;
+      try { seeded = localStorage.getItem("vanisetu.samplesSeeded") === "1"; } catch { /* ignore */ }
+      if (!seeded) {
+        addSamples(sampleConsultations());
+        try { localStorage.setItem("vanisetu.samplesSeeded", "1"); } catch { /* ignore */ }
+        latest = listConsultations().find((c) => c.expectedUnderstanding && c.instructions.length > 0);
+      }
+    }
+    if (!latest) return false;
+    setCurrent({ ...latest, savedId: latest.id });
+    return true;
+  });
   const current = getCurrent();
   const [asked, setAsked] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -25,7 +45,7 @@ export default function TeachBack() {
 
   if (!current || !current.expectedUnderstanding) {
     return (
-      <PageShell title="Teach-back">
+      <PageShell title="Teach-back" back="/consult" backLabel="Back to Consultation">
         <p className="text-slate-700">There is no confirmed instruction yet. Finish the safety check in the consultation first.</p>
         <Link to="/consult" className="text-teal-700 underline">Go to Consultation</Link>
       </PageShell>
@@ -123,7 +143,12 @@ export default function TeachBack() {
   const canAnswer = asked && (result === null || (result === "Mismatch" && explained));
 
   return (
-    <PageShell title="Verify Understanding" step={2}>
+    <PageShell title="Verify Understanding" back="/consult" backLabel="Back to Consultation" step={2}>
+      {fromHistory && (
+        <p className="rounded-xl bg-blue-50 border border-blue-200 p-2 text-sm text-blue-900">
+          Showing the latest saved conversation with a confirmed instruction{current?.patientName ? ` (${current.patientName})` : ""}.
+        </p>
+      )}
       <div className="rounded-2xl bg-blue-50 p-4">
         <p className="text-sm text-slate-600">Doctor's instruction (in {patient.name})</p>
         <p className="text-lg font-semibold text-blue-900">{instruction}</p>

@@ -5,26 +5,17 @@ import { clearCurrent, getCurrent, newConsultation, setCurrent, upsertConsultati
 import { LANGUAGES, findLanguage } from "../languages";
 import { liveTranslationSupported, warmUpConsultation } from "../translator";
 import { detectLanguage, warmUpDetector } from "../detector";
-import { canListen, captureSpeech, speakText, stopSpeaking, type CaptureSession } from "../speech";
+import { canListen, captureSpeech, hasVoiceFor, speakText, stopSpeaking, toDevanagari, type CaptureSession } from "../speech";
 import { GREETING, SAYS, cleanName, languageFromWords, prompt } from "../prompts";
-import DemoBanner from "../components/DemoBanner";
+import PageShell from "../components/PageShell";
 
-type Step = "language" | "name" | "role" | "next";
-
-function savedLanguage(): string {
-  try {
-    const code = localStorage.getItem("vanisetu.lang");
-    return LANGUAGES.find((language) => language.code === code)?.code ?? "hi";
-  } catch {
-    return "hi";
-  }
-}
+type Step = "language" | "next";
 
 export default function Home() {
   const navigate = useNavigate();
   const live = liveTranslationSupported();
   const [step, setStep] = useState<Step>("language");
-  const [lang, setLang] = useState(savedLanguage);
+  const [lang, setLang] = useState("hi");
   const [name, setName] = useState("");
   const [isDoctor, setIsDoctor] = useState(false);
   const [listening, setListening] = useState(false);
@@ -33,11 +24,11 @@ export default function Home() {
 
   // Latest values for voice callbacks (state arrives one render later).
   const nameRef = useRef("");
-  const langRef = useRef(lang);
+  const langRef = useRef("hi");
   const greeted = useRef(false);
   const session = useRef<CaptureSession | null>(null);
 
-  // Manual set-up (doctors).
+  // Manual set-up (doctors / judges).
   const [userLang, setUserLang] = useState("auto");
   const [doctorLang, setDoctorLang] = useState("en");
   const [userName, setUserName] = useState("");
@@ -65,7 +56,7 @@ export default function Home() {
 
   async function sayThen(key: Parameters<typeof prompt>[0], code: string, after: () => void) {
     const p = await prompt(key, code);
-    speakText(p.text, findLanguage(p.lang).speech, after);
+    speakText(p.text, findLanguage(p.lang).speech, after, "unknown", false, p.en);
   }
 
   // ---------- Step 1: greeting ONCE, then listen for the language ----------
@@ -74,100 +65,72 @@ export default function Home() {
     greeted.current = true;
     setNeedTap(false);
     warmUpDetector();
-    const started = speakText("Hello! Welcome to VANISETU.", "en-IN", () => {
-      speakText(
-        "Please say the name of your language, like Kannada, Tamil or Hindi, or just say hello.",
-        "en-IN",
-        listenForLanguage,
-        "female"
-      );
-    }, "female");
-    if (!started) {
-      greeted.current = false;
-      setNeedTap(true);
-    }
+    const order = ["en", "hi", "kn", "ta", "te", "mr", "bn", "ml", "gu", "pa", "or"];
+    let blocked = false;
+    order.forEach((code, i) => {
+      // No voice for this language on the device? Read it with the Hindi voice in Devanagari letters.
+      const native = hasVoiceFor(code) || !hasVoiceFor("hi");
+      const u = new SpeechSynthesisUtterance(code === "en" ? "Hello! Welcome to Vaani Setu." : native ? GREETING[code] : toDevanagari(GREETING[code]));
+      u.lang = native ? findLanguage(code).speech : "hi-IN";
+      u.rate = 0.9;
+      u.onerror = (e) => {
+        if ((e as SpeechSynthesisErrorEvent).error === "not-allowed" && !blocked) {
+          blocked = true;
+          greeted.current = false;
+          setNeedTap(true);
+        }
+      };
+      window.speechSynthesis.speak(u);
+      if (i === order.length - 1) {
+        const ask = new SpeechSynthesisUtterance("Please say the name of your language, like Kannada, Tamil or Hindi, or just say hello.");
+        ask.lang = "en-IN";
+        ask.rate = 0.9;
+        ask.onend = () => listenForLanguage();
+        window.speechSynthesis.speak(ask);
+      }
+    });
   }
 
-  // Keep the remembered speech language when returning here; use Hindi only before a language is chosen.
+  // A Hindi/English listener understands language names ("Kannada", "कन्नड़") reliably.
+  // Otherwise the letters of the reply decide; Hindi is the last guess.
   function listenForLanguage() {
-    listen(langRef.current, async (heard) => {
+    listen("hi", async (heard) => {
       if (SAYS.previous.test(heard)) return navigate("/history");
       const named = languageFromWords(heard);
       const found = named ? { code: named } : await detectLanguage(heard);
-      const code = found.code && found.code !== "unsupported" ? found.code : langRef.current;
+      const code = found.code && found.code !== "unsupported" ? found.code : "hi";
       pickLanguage(code, false);
     });
   }
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
-    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(() => {
       greetOnce();
-      fallbackTimer = setTimeout(() => {
+      setTimeout(() => {
         if (greeted.current && !window.speechSynthesis.speaking && !session.current) {
           window.speechSynthesis.cancel();
           greeted.current = false;
           setNeedTap(true);
         }
-      }, 5000);
+      }, 1500);
     }, 300);
-    return () => {
-      clearTimeout(t);
-      if (fallbackTimer) clearTimeout(fallbackTimer);
-      stopAll();
-    };
+    return () => { clearTimeout(t); stopAll(); };
   }, []);
 
-  // ---------- Step 2: name (optional) – no second greeting ----------
+  // ---------- Step 2: Start consultation or My Conversations ----------
   function pickLanguage(code: string, fromTap = true) {
     if (fromTap) stopAll();
     setLang(code);
     langRef.current = code;
     try { localStorage.setItem("vanisetu.lang", code); } catch { /* ignore */ }
     warmUpConsultation(code, code === "en" ? "hi" : "en");
-    setStep("name");
-    void sayThen("name", code, () => listen(code, gotName));
-  }
-
-  function gotName(heard: string) {
-    if (SAYS.skip.test(heard) && heard.split(/\s+/).length <= 4) return skipName();
-    const n = cleanName(heard);
-    if (!n) return;
-    setName(n);
-    nameRef.current = n;
-    goRole();
-  }
-
-  function skipName() {
-    setName("");
-    nameRef.current = "";
-    goRole();
-  }
-
-  // ---------- Step 3: doctor or user? ----------
-  function goRole() {
-    stopAll();
-    setStep("role");
-    const code = langRef.current;
-    void sayThen("isDoctor", code, () =>
-      listen(code, (answer) => {
-        if (SAYS.yes.test(answer) || SAYS.doctor.test(answer)) chooseRole(true);
-        else if (SAYS.no.test(answer)) chooseRole(false);
-      })
-    );
-  }
-
-  // ---------- Step 4: start or previous ----------
-  function chooseRole(doctor: boolean) {
-    stopAll();
-    setIsDoctor(doctor);
     setStep("next");
-    const code = langRef.current;
+    // No second greeting and no name/role questions: name and role are optional at the top of the consultation.
     void sayThen("startOrPrevious", code, () =>
       listen(code, (answer) => {
         if (SAYS.previous.test(answer)) navigate("/history");
-        else if (SAYS.start.test(answer) || SAYS.yes.test(answer)) begin(doctor);
+        else if (SAYS.start.test(answer) || SAYS.yes.test(answer)) begin(false);
       })
     );
   }
@@ -207,16 +170,13 @@ export default function Home() {
       📂 My Conversations
     </Link>
   );
-  const backButton = (onClick: () => void) => (
-    <button onClick={onClick} className="self-start rounded-xl px-2 py-2 text-sm font-semibold text-teal-800">← Back</button>
-  );
   const listeningBox = listening && (
     <p className="w-full rounded-2xl bg-teal-50 p-3 text-lg font-semibold text-teal-800" aria-live="polite">🎤 Listening… {hint || "take your time."}</p>
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[430px] flex-col items-center gap-5 p-4 pb-8 text-center">
-        <DemoBanner />
+    <PageShell>
+      <div className="flex flex-col items-center gap-5 text-center">
         {needTap && (
           <button onClick={greetOnce} className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-teal-700/95 p-6 text-white" aria-label="Tap anywhere to start">
             <span className="text-5xl">👋</span>
@@ -246,47 +206,17 @@ export default function Home() {
                 </button>
               ))}
             </div>
-            {conversationsLink}
           </>
-        )}
-
-        {step === "name" && (
-          <div className="w-full flex flex-col gap-3">
-            {backButton(() => { stopAll(); setStep("language"); })}
-            <p className="text-sm text-slate-600">{findLanguage(lang).native} · {findLanguage(lang).name}</p>
-            <p className="text-2xl font-bold text-blue-900">What is your name?</p>
-            <p className="text-slate-600">Say it, type it, or continue without a name.</p>
-            {listeningBox}
-            <input value={name} onChange={(e) => { setName(e.target.value); nameRef.current = e.target.value; }} className={field} placeholder="e.g. Chandan" aria-label="Your name" />
-            <button onClick={() => gotName(name)} disabled={!name.trim()} className={`${big} bg-teal-600 text-white disabled:opacity-40`}>Next</button>
-            <button onClick={skipName} className={`${big} border-2 border-teal-600 text-teal-700`}>Continue without name</button>
-            {canListen() && !listening && <button onClick={() => listen(lang, gotName)} className="text-teal-700 underline">🎤 Say my name</button>}
-            {conversationsLink}
-          </div>
-        )}
-
-        {step === "role" && (
-          <div className="w-full flex flex-col gap-3">
-            {backButton(() => { stopAll(); setStep("name"); })}
-            <p className="text-2xl font-bold text-blue-900">{name ? `Thank you, ${name}.` : "Thank you."}</p>
-            <p className="text-lg text-slate-800">Are you the doctor?</p>
-            {listeningBox}
-            <button onClick={() => chooseRole(false)} className={`${big} bg-teal-600 text-white`}>No, I am the user</button>
-            <button onClick={() => chooseRole(true)} className={`${big} border-2 border-blue-700 text-blue-800`}>Yes, I am the doctor</button>
-            {conversationsLink}
-          </div>
         )}
 
         {step === "next" && (
           <div className="w-full flex flex-col gap-3">
-            {backButton(() => { stopAll(); setStep("role"); })}
-            <p className="text-2xl font-bold text-blue-900">{name ? `${name}, shall we start?` : "Shall we start?"}</p>
+            <p className="text-sm text-slate-600">{findLanguage(lang).native} · {findLanguage(lang).name}</p>
+            <p className="text-2xl font-bold text-blue-900">Shall we start?</p>
             {listeningBox}
-            <button onClick={() => begin()} className={`${big} bg-teal-600 text-white`}>🎤 Start consultation</button>
-            <Link to="/history" onClick={stopAll} className={`${big} flex items-center justify-center border-2 border-teal-600 text-teal-800`}>
-              Previous consultations
-            </Link>
-            <p className="text-xs text-slate-500">You can say “start” or “show my previous consultations”.</p>
+            <button onClick={() => begin(false)} className={`${big} bg-teal-600 text-white`}>🎤 Start Consultation</button>
+            {conversationsLink}
+            <p className="text-xs text-slate-500">You can say “start” or “show my previous conversations”. Name and role can be added at the top of the consultation.</p>
           </div>
         )}
 
@@ -294,17 +224,6 @@ export default function Home() {
           <button onClick={() => { stopAll(); setStep("language"); }} className="text-sm text-slate-500 underline">Choose another language</button>
         )}
 
-        <p className="text-sm text-slate-600">Supports: English • Hindi • Kannada • Tamil • Telugu • Marathi • Bengali • Gujarati • Punjabi • Malayalam • Odia</p>
-        <details className="w-full text-left text-xs text-slate-500">
-          <summary className="cursor-pointer">About this demo</summary>
-          <ul className="mt-2 list-disc pl-5 flex flex-col gap-1">
-            <li>{hasKey() ? "AI key set." : "Demo mode: no API keys are used (key not set). The sample consultation always works offline."}</li>
-            <li>{live ? "Live translation runs on this device in Chrome (free)." : "Live translation needs recent desktop Chrome."}</li>
-            <li>The reply voice tries to match the speaker (male or female) from voice pitch; this is an estimate.</li>
-            <li>The doctor can dictate with any dictation tool, such as Wispr Flow, into the text box.</li>
-            <li>All data is fictional and saved only in this browser.</li>
-          </ul>
-        </details>
         <details className="w-full text-left">
           <summary className="cursor-pointer text-sm font-semibold text-slate-700">Set up manually (Doctors)</summary>
           <div className="mt-2 flex flex-col gap-2">
@@ -324,6 +243,19 @@ export default function Home() {
             <button onClick={startManual} className={`${big} bg-slate-800 text-white`}>Start conversation</button>
           </div>
         </details>
-    </div>
+
+        <p className="text-sm text-slate-600">Supports: English • Hindi • Kannada • Tamil • Telugu • Marathi • Bengali • Gujarati • Punjabi • Malayalam • Odia</p>
+        <details className="w-full text-left text-xs text-slate-500">
+          <summary className="cursor-pointer">About this demo</summary>
+          <ul className="mt-2 list-disc pl-5 flex flex-col gap-1">
+            <li>{hasKey() ? "AI key set." : "Demo mode: no API keys are used (key not set). The sample consultation always works offline."}</li>
+            <li>{live ? "Live translation runs on this device in Chrome (free)." : "Live translation needs recent desktop Chrome."}</li>
+            <li>The reply voice tries to match the speaker (male or female) from voice pitch; this is an estimate.</li>
+            <li>The doctor can dictate with any dictation tool, such as Wispr Flow, into the text box.</li>
+            <li>All data is fictional and saved only in this browser.</li>
+          </ul>
+        </details>
+      </div>
+    </PageShell>
   );
 }

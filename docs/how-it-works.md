@@ -1,10 +1,13 @@
 # How VANISETU works – every flow
 
-## Flow 0 – Voice welcome (Language → Name → Doctor? → Start)
-1. **Language.** The app greets **once** in all 11 languages ("Hello… नमस्ते… ನಮಸ್ಕಾರ…") and asks: "Please say the name of your language, like Kannada, Tamil or Hindi, or just say hello." It listens (no tap). A Hindi/English listener recognises language names reliably ("Kannada", "कन्नड़"), so a Kannada speaker who says "Kannada" gets Kannada – not Hindi. Otherwise the letters of the reply decide. Greeting buttons are a one-tap fallback. If the browser blocks sound on a first visit, "Tap anywhere to start" appears.
-2. **Name (optional).** No second greeting – it asks in the chosen language: "What is your name? You can also continue without a name." Say a name, type it, say "skip", or tap **Continue without name**. From now on the mic uses the chosen language's recogniser (Kannada → kn-IN, Tamil → ta-IN…).
-3. **Doctor or user?** "Are you the doctor?" – voice or tap.
-4. **Start consultation** or **My Conversations** ("show my previous consultations"). **📂 My Conversations** is on every step. Home never shows an old conversation by itself.
+## Flow 0 – Voice welcome (Language → Start)
+1. **Language.** Greets once in all 11 languages and asks for the language name ("Kannada", "Tamil"…) or hello; listens without a tap ("Tap anywhere to start" only if the browser blocks sound). Greeting buttons are a one-tap fallback.
+2. **Start.** Asks in that language: "Shall we start a consultation, or see your previous conversations?" → **🎤 Start Consultation** or **My Conversations** (voice or tap). No name or role screens.
+3. **At the top of the consultation:** "Speaking as: User (Guest) · Add name · I am the doctor" – optional, one tap, available until the first sentence. The consultation always uses the language chosen on Home (Kannada → kn-IN), never silently Hindi.
+
+**App frame:** top bar (← Back · VANISETU · My Conversations) and bottom navigation (Home · Consult · My Conversations), mobile width.
+
+**Voices on devices without a language pack:** if the device has no Telugu/Kannada/… voice, VANISETU re-writes the text letter-for-letter in Devanagari (Indian scripts share one layout) and a Hindi voice reads it with close-to-native sounds. If there is no Hindi voice either, the English meaning is read by an English voice. The screen always shows the native script, and the voice language always matches the voice used.
 
 ## Flow 1 – Start
 1. **Home**: the doctor sets up once: patient name (optional), patient language (default **Hindi**; switches automatically), doctor name and doctor language (default English).

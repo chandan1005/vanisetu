@@ -1,30 +1,21 @@
 // speech.ts
 // Free browser voice features: listening, reading aloud, and a simple voice-pitch guess
 // so translations can be read in a voice that matches the speaker. Nothing here needs an API key.
-import { LANGUAGES } from "./languages";
 
 export type Gender = "female" | "male" | "unknown";
 
 // ---------- Reading aloud ----------
 const FEMALE_NAMES = /female|woman|swara|heera|kalpana|neerja|zira|aria|jenny|priya|veena|lekha|shruti|sapna|pallavi|vani|kajal|aditi|raveena|sangeeta|google/i;
 const MALE_NAMES = /\bmale\b|madhur|hemant|ravi|prabhat|david|guy|mark|kumar|sameer|mohan|rishi|arjun/i;
-let speechGeneration = 0;
-const speechTimeouts = new Set<ReturnType<typeof setTimeout>>();
 
-function pickVoice(lang: string, gender: Gender, allVoices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+function pickVoice(lang: string, gender: Gender): SpeechSynthesisVoice | undefined {
+  if (!("speechSynthesis" in window)) return undefined;
   const base = lang.split("-")[0];
-  const voices = allVoices.filter((v) => v.lang.toLowerCase().startsWith(base));
-  const female = (list: SpeechSynthesisVoice[]) => list.find((v) => FEMALE_NAMES.test(v.name) && !MALE_NAMES.test(v.name));
-  const male = (list: SpeechSynthesisVoice[]) => list.find((v) => MALE_NAMES.test(v.name));
-  if (gender === "male" && male(voices)) return male(voices);
-  if (female(voices)) return female(voices);
-  const indianFallbacks = allVoices.filter((v) => /^(en-IN|hi-IN)$/i.test(v.lang));
-  return female(indianFallbacks) ?? female(allVoices) ?? voices[0] ?? indianFallbacks[0] ?? allVoices[0];
-}
-
-function speechCode(lang: string): string {
-  const selected = LANGUAGES.find((language) => language.code === lang || language.speech.toLowerCase() === lang.toLowerCase());
-  return selected?.speech ?? lang;
+  const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base));
+  if (!voices.length) return undefined;
+  if (gender === "female") return voices.find((v) => FEMALE_NAMES.test(v.name) && !MALE_NAMES.test(v.name)) ?? voices[0];
+  if (gender === "male") return voices.find((v) => MALE_NAMES.test(v.name)) ?? voices[0];
+  return voices.find((v) => v.lang === lang) ?? voices[0];
 }
 
 // Reads text aloud. If no voice of the right gender exists, the pitch is adjusted instead.
@@ -34,51 +25,103 @@ const NAME_SAID: Record<string, string> = {
   bn: "বাণী সেতু", ml: "വാണി സേതു", gu: "વાણી સેતુ", pa: "ਵਾਣੀ ਸੇਤੂ", or: "ବାଣୀ ସେତୁ",
 };
 export function speakable(text: string, lang: string): string {
-  const said = NAME_SAID[speechCode(lang).split("-")[0]] ?? NAME_SAID.en;
-  return text.replace(/vani\s*setu|वाणी\s*सेतु/gi, said);
+  const said = NAME_SAID[lang.split("-")[0]] ?? NAME_SAID.en;
+  return text.replace(/VANISETU|Vanisetu|वाणीसेतु/g, said);
 }
 
-export function speakText(text: string, lang = "en-IN", onEnd?: () => void, gender: Gender = "female", queue = false): boolean {
+// ---------- Fallback when the device has no voice for a language ----------
+// Indian scripts share one layout (same order of letters), so Telugu/Kannada/Tamil/... text can be
+// re-written letter-for-letter in Devanagari. A Hindi voice then reads it with close to the right sounds.
+const INDIC_BLOCKS: [number, number][] = [
+  [0x0980, 0x09ff], [0x0a00, 0x0a7f], [0x0a80, 0x0aff], [0x0b00, 0x0b7f],
+  [0x0b80, 0x0bff], [0x0c00, 0x0c7f], [0x0c80, 0x0cff], [0x0d00, 0x0d7f],
+];
+export function toDevanagari(text: string): string {
+  let out = "";
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const block = INDIC_BLOCKS.find(([start, end]) => cp >= start && cp <= end);
+    if (block) {
+      const offset = cp - block[0];
+      out += offset < 0x80 ? String.fromCodePoint(0x0900 + offset) : "";
+    } else out += ch;
+  }
+  return out;
+}
+const hasIndicScript = (text: string) => /[\u0900-\u0D7F]/.test(text);
+
+function voicesFor(prefix: string): SpeechSynthesisVoice[] {
+  return window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(prefix));
+}
+
+let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Reads text aloud in the best voice the device has:
+// 1) a voice for the language (gender-matched if possible);
+// 2) none? Indian-script text is re-written in Devanagari and read by a Hindi voice;
+// 3) no Hindi voice either? the English meaning (if given) is read by an English voice.
+// utterance.lang always matches the voice actually used. onEnd always fires (safety timer).
+export function speakText(
+  text: string,
+  lang = "en-IN",
+  onEnd?: () => void,
+  gender: Gender = "unknown",
+  queue = false,
+  englishFallback?: string
+): boolean {
   if (!("speechSynthesis" in window)) return false;
   if (!queue) stopSpeaking();
-  const selectedLang = speechCode(lang);
-  const utterance = new SpeechSynthesisUtterance(speakable(text, lang));
-  const voices = window.speechSynthesis.getVoices();
-  const voice = pickVoice(selectedLang, gender, voices);
-  const voiceMatchesTarget = voice?.lang.toLowerCase().startsWith(selectedLang.split("-")[0]) ?? false;
-  utterance.lang = voiceMatchesTarget ? selectedLang : voice?.lang ?? "en-IN";
+  let say = speakable(text, lang);
+  let voice = pickVoice(lang, gender);
+  let usedLang = lang;
+  const base = lang.split("-")[0];
+  const anyVoices = window.speechSynthesis.getVoices().length > 0;
+
+  if (!voice && anyVoices && base !== "en") {
+    const hindi = voicesFor("hi");
+    if (hindi.length && hasIndicScript(say)) {
+      say = toDevanagari(speakable(text, "hi-IN"));
+      voice = pickVoice("hi-IN", gender) ?? hindi[0];
+    } else if (englishFallback) {
+      say = speakable(englishFallback, "en-IN");
+      voice = pickVoice("en-IN", gender) ?? voicesFor("en")[0];
+    }
+  }
+  if (voice) usedLang = voice.lang;
+
+  const utterance = new SpeechSynthesisUtterance(say);
+  utterance.lang = usedLang;
   utterance.rate = 0.85; // a little slower for elderly listeners
   if (voice) utterance.voice = voice;
   const nameMatches = voice && (gender === "female" ? FEMALE_NAMES.test(voice.name) && !MALE_NAMES.test(voice.name) : MALE_NAMES.test(voice.name));
   if (gender !== "unknown" && !nameMatches) utterance.pitch = gender === "male" ? 0.75 : 1.2;
+
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+    onEnd?.();
+  };
+  utterance.onend = finish;
+  utterance.onerror = finish;
   if (onEnd) {
-    const generation = speechGeneration;
-    let finished = false;
-    let timeout: ReturnType<typeof setTimeout>;
-    const finish = (notify = true) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeout);
-      speechTimeouts.delete(timeout);
-      if (notify && generation === speechGeneration) onEnd();
-    };
-    utterance.onend = () => finish();
-    utterance.onerror = (event) => {
-      const error = (event as SpeechSynthesisErrorEvent).error;
-      finish(error !== "canceled" && error !== "interrupted");
-    };
-    timeout = setTimeout(finish, Math.max(5000, utterance.text.length * 160));
-    speechTimeouts.add(timeout);
+    if (safetyTimer) clearTimeout(safetyTimer);
+    safetyTimer = setTimeout(finish, 4000 + say.length * 120); // never hang if the browser drops the event
   }
   window.speechSynthesis.speak(utterance);
   return true;
 }
 
 export function stopSpeaking(): void {
-  speechGeneration++;
-  speechTimeouts.forEach(clearTimeout);
-  speechTimeouts.clear();
+  if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+// True if the device has a voice for this language (otherwise a fallback is used).
+export function hasVoiceFor(lang: string): boolean {
+  if (!("speechSynthesis" in window)) return false;
+  return voicesFor(lang.split("-")[0]).length > 0;
 }
 
 // Load the voice list early (Chrome fills it in asynchronously).
@@ -98,11 +141,11 @@ function recognitionClass(): any {
 export type Listening = { result: Promise<string>; stop: () => void };
 
 // Short, one-off listening (used for quick "yes / say more" answers).
-export function startListening(lang = selectedSpeechCode(), maxMs = 12000): Listening {
+export function startListening(lang = "hi-IN", maxMs = 12000): Listening {
   const Recognition = recognitionClass();
   if (!Recognition) return { result: Promise.reject(new Error("Speech recognition is not available.")), stop: () => undefined };
   const rec = new Recognition();
-  rec.lang = speechCode(lang);
+  rec.lang = lang;
   rec.interimResults = false;
   rec.continuous = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -119,15 +162,6 @@ export function startListening(lang = selectedSpeechCode(), maxMs = 12000): List
   timer = setTimeout(() => rec.stop(), maxMs);
   rec.start();
   return { result, stop: () => rec.stop() };
-}
-
-function selectedSpeechCode(): string {
-  try {
-    const code = localStorage.getItem("vanisetu.lang");
-    return LANGUAGES.find((language) => language.code === code)?.speech ?? "hi-IN";
-  } catch {
-    return "hi-IN";
-  }
 }
 
 // ---------- Voice pitch (very rough male/female guess) ----------
@@ -182,7 +216,7 @@ async function startPitchTracker(): Promise<PitchTracker | null> {
 
 // ---------- Natural listening ----------
 export type Capture = { text: string; gender: Gender };
-export type CaptureSession = { result: Promise<Capture>; stop: () => void; pause: () => void; resume: () => void };
+export type CaptureSession = { result: Promise<Capture>; stop: () => void };
 
 // Patient listening for real people (elderly, nervous, thinking before speaking):
 // - waits up to 20 s for the first word (hint after 10 s),
@@ -194,14 +228,12 @@ export function captureSpeech(
   { onHint = (_hint: string) => undefined as void, silenceMs = 15000, noSpeechMs = 25000, maxMs = 120000, hintAfterMs = 4000 } = {}
 ): CaptureSession {
   const Recognition = recognitionClass();
-  if (!Recognition) return { result: Promise.reject(new Error("Speech recognition is not available.")), stop: () => undefined, pause: () => undefined, resume: () => undefined };
+  if (!Recognition) return { result: Promise.reject(new Error("Speech recognition is not available.")), stop: () => undefined };
 
   let finalText = "";
   let interim = "";
   let heard = false;
   let stopped = false;
-  let paused = false;
-  let finished = false;
   let lastWords = Date.now();
   const started = Date.now();
   let rec: any = null;
@@ -211,8 +243,6 @@ export function captureSpeech(
   const result = new Promise<Capture>((resolve, reject) => { resolveFn = resolve; rejectFn = reject; });
 
   async function finish() {
-    if (finished) return;
-    finished = true;
     clearInterval(watch);
     const tracker = await pitchPromise;
     const gender = tracker ? tracker.stop() : "unknown";
@@ -223,7 +253,7 @@ export function captureSpeech(
 
   function begin() {
     rec = new Recognition();
-    rec.lang = speechCode(lang);
+    rec.lang = lang;
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (e: any) => {
@@ -251,7 +281,6 @@ export function captureSpeech(
     };
     rec.onend = () => {
       if (interim) { finalText += (finalText ? " " : "") + interim.trim(); interim = ""; }
-      if (paused) return;
       if (stopped) void finish();
       else {
         try { begin(); } catch { stopped = true; void finish(); } // Chrome stopped early: keep listening
@@ -261,7 +290,6 @@ export function captureSpeech(
   }
 
   const watch = setInterval(() => {
-    if (paused) return;
     const now = Date.now();
     if (now - started > maxMs) return stop();
     if (!heard) {
@@ -277,29 +305,14 @@ export function captureSpeech(
   function stop() {
     if (stopped) return;
     stopped = true;
-    if (paused) { void finish(); return; }
     try { rec?.stop(); } catch { void finish(); }
   }
 
   begin();
-  return {
-    result,
-    stop,
-    pause() {
-      if (stopped || paused) return;
-      paused = true;
-      try { rec?.abort(); } catch { /* recognition may already have ended */ }
-    },
-    resume() {
-      if (stopped || !paused) return;
-      paused = false;
-      lastWords = Date.now();
-      try { begin(); } catch { stopped = true; void finish(); }
-    },
-  };
+  return { result, stop };
 }
 
 // Kept for older callers.
-export function listenOnce(lang = selectedSpeechCode()): Promise<string> {
+export function listenOnce(lang = "hi-IN"): Promise<string> {
   return startListening(lang).result;
 }

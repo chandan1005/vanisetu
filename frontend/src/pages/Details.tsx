@@ -20,7 +20,7 @@ export default function Details() {
 
   if (!c) {
     return (
-      <PageShell title="Conversation not found">
+      <PageShell title="Conversation not found" back="/history" backLabel="Back to My Conversations">
         <p className="text-slate-700">This conversation does not exist on this device.</p>
       </PageShell>
     );
@@ -78,7 +78,7 @@ export default function Details() {
   );
 
   return (
-    <PageShell title={`${conversationName(c)}${c.patientName ? " · " + c.patientName : ""}`}>
+    <PageShell title={`${conversationName(c)}${c.patientName ? " · " + c.patientName : ""}`} back="/history" backLabel="Back to My Conversations">
       <div className="rounded-2xl bg-blue-50 p-4 flex flex-col gap-1 text-slate-800">
         <p className="text-xs text-slate-500">{consultationTitle(c.id)}</p>
         {c.symptoms[0] && <p><span className="font-semibold">Main concern:</span> {c.symptoms[0]}</p>}
