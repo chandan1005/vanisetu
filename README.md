@@ -13,8 +13,9 @@ docker compose up --build
 When it is ready, the terminal prints:
 
 ```
-VANISETU is running.
-Open in Chrome or Edge:  http://localhost:3000
+VANISETU is running.  Open:  http://localhost:3000
+  - Use Google Chrome or Microsoft Edge (voice input needs Chromium).
+  - For the most natural Kannada / Telugu / Tamil / Malayalam voices, open it in Microsoft Edge.
 ```
 
 Open **http://localhost:3000**. No `.env` file and no API keys are needed (`frontend/.env.example` only documents this). If port 3000 is busy, change both `3000` values in `docker-compose.yml`.

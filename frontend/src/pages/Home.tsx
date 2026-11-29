@@ -5,7 +5,7 @@ import { clearCurrent, getCurrent, newConsultation, setCurrent, upsertConsultati
 import { LANGUAGES, findLanguage } from "../languages";
 import { liveTranslationSupported, warmUpConsultation } from "../translator";
 import { detectLanguage, warmUpDetector } from "../detector";
-import { canListen, captureSpeech, speakText, stopSpeaking, voicesReady, type CaptureSession } from "../speech";
+import { canListen, captureSpeech, hasVoiceFor, speakText, stopSpeaking, voicesReady, type CaptureSession } from "../speech";
 import { GREETING, SAYS, cleanName, languageFromWords, prompt } from "../prompts";
 import PageShell from "../components/PageShell";
 
@@ -28,11 +28,11 @@ export default function Home() {
   const greeted = useRef(false);
   const session = useRef<CaptureSession | null>(null);
 
-  // Manual set-up (doctors / judges).
+  // Manual set-up (doctors ).
   const [userLang, setUserLang] = useState("auto");
   const [doctorLang, setDoctorLang] = useState("en");
   const [userName, setUserName] = useState("");
-  const [doctorName, setDoctorName] = useState("Dr. Demo");
+  const [doctorName, setDoctorName] = useState("Dr. Smith");
 
   function stopAll() {
     session.current?.stop();
@@ -160,6 +160,13 @@ export default function Home() {
     navigate("/consult");
   }
 
+  // Tip: plain Chrome on Windows usually has no Kannada/Telugu/Tamil voice; Edge has natural ones.
+  const [voiceTip, setVoiceTip] = useState(false);
+  useEffect(() => {
+    const isEdge = /Edg\//.test(navigator.userAgent);
+    void voicesReady().then(() => setVoiceTip(!isEdge && !hasVoiceFor("kn") && !hasVoiceFor("te") && !hasVoiceFor("ta")));
+  }, []);
+
   const field = "min-h-[48px] w-full rounded-2xl border-2 border-slate-300 bg-white px-3 text-lg";
   const big = "min-h-[56px] w-full rounded-2xl text-lg font-semibold";
   const conversationsLink = (
@@ -194,6 +201,11 @@ export default function Home() {
             {listeningBox || (canListen() && (
               <button onClick={() => { stopSpeaking(); listenForLanguage(); }} className="min-h-[64px] w-full rounded-2xl bg-teal-600 text-xl font-bold text-white">🎤 Tap and speak</button>
             ))}
+            {voiceTip && (
+              <p className="w-full rounded-xl bg-blue-50 border border-blue-200 p-2 text-xs text-blue-900">
+                💡 This browser has no Kannada, Telugu or Tamil voice, so those are read by the Hindi voice. For natural Indian voices, open VANISETU in <b>Microsoft Edge</b>.
+              </p>
+            )}
             <p className="text-sm text-slate-600">Or tap your language:</p>
             <div className="grid w-full grid-cols-2 gap-2">
               {LANGUAGES.map((l) => (
