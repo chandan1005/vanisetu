@@ -38,6 +38,7 @@ export type Consultation = {
   doctorGender?: "female" | "male" | "unknown";
   savedId?: string;
   title?: string;
+  nativeSummary?: string;
   draft?: boolean;
   doctorLang?: string;
   liveFacts?: string[];

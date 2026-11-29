@@ -54,6 +54,7 @@ export default function Consultation() {
     return last ? other(last.speaker as Who) : "patient";
   });
   const [phase, setPhase] = useState<Phase>("idle");
+  const [capturePaused, setCapturePaused] = useState(false);
   const [words, setWords] = useState("");
   const [hint, setHint] = useState("");
   const [captured, setCaptured] = useState<{ text: string; speaker: Who; gender: Gender } | null>(null);
@@ -467,6 +468,7 @@ export default function Consultation() {
     stopSpeaking();
     setNote("");
     setWords(append);
+    setCapturePaused(false);
     setPhase("listening");
     setStatus("Listening…");
     const lang = speaker === "patient" ? patient.speech : doctor.speech;
@@ -476,6 +478,7 @@ export default function Consultation() {
     s.result
       .then(({ text, gender }) => {
         session.current = null;
+        setCapturePaused(false);
         const full = `${append} ${text}`.trim();
         if (!append) {
           void handleCommand(full, speaker).then((wasCommand) => {
@@ -496,6 +499,7 @@ export default function Consultation() {
       })
       .catch(() => {
         session.current = null;
+        setCapturePaused(false);
         setStatus("Ready");
         if (append) {
           setCaptured({ text: append, speaker, gender: "unknown" });
@@ -564,6 +568,23 @@ export default function Consultation() {
       return;
     }
     startCapture(turn);
+  }
+
+  function pauseCapture() {
+    session.current?.pause();
+    setCapturePaused(true);
+    setStatus("Paused");
+  }
+
+  function resumeCapture() {
+    session.current?.resume();
+    setCapturePaused(false);
+    setStatus("Listening…");
+  }
+
+  function stopCapture() {
+    session.current?.stop();
+    setCapturePaused(false);
   }
 
   // ---------- Typed / dictated text ----------
@@ -783,9 +804,17 @@ export default function Consultation() {
               {phase === "listening" && (
                 <>
                   <p className="min-h-[48px] w-full rounded-xl bg-slate-50 p-2 text-xl text-blue-900" aria-live="polite">
-                    {words || "Listening… take your time."}
+                    {words || (capturePaused ? "Paused." : "Listening… take your time.")}
                   </p>
                   {hint && <p className="text-sm font-semibold text-teal-800">{hint}</p>}
+                  <div className="flex w-full gap-2">
+                    {capturePaused ? (
+                      <button onClick={resumeCapture} className="flex-1 min-h-[48px] rounded-2xl bg-teal-600 text-white font-semibold">▶ Resume</button>
+                    ) : (
+                      <button onClick={pauseCapture} className="flex-1 min-h-[48px] rounded-2xl border-2 border-teal-600 text-teal-800 font-semibold">⏸ Pause</button>
+                    )}
+                    <button onClick={stopCapture} className="flex-1 min-h-[48px] rounded-2xl border-2 border-red-300 text-red-700 font-semibold">■ Stop</button>
+                  </div>
                 </>
               )}
               <button

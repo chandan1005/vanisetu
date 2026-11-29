@@ -5,7 +5,7 @@ import { addSamples, clearAll, deleteConsultation, getCurrent, listConsultations
 import { sampleConsultations } from "../sampleData";
 import { STATUS_INFO, communicationRisk, consultationTitle, conversationName, formatDate, isMedical } from "../statusInfo";
 import { canListen, startListening } from "../speech";
-import { translateText } from "../translator";
+import { translateText, warmUp } from "../translator";
 import { detectByScript } from "../detector";
 import type { Consultation } from "../types";
 import { findLanguage } from "../languages";
@@ -51,6 +51,7 @@ export default function History() {
     }
     return listConsultations();
   });
+  const [preparingId, setPreparingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   // The same request translated to English, so "ಜ್ವರ" also finds "fever".
   const [englishQuery, setEnglishQuery] = useState("");
@@ -68,6 +69,27 @@ export default function History() {
     addSamples(sampleConsultations());
     markSeeded();
     setItems(listConsultations());
+  }
+
+  async function prepareNativeSummary(c: Consultation) {
+    const language = findLanguage(c.patientLang ?? "hi");
+    const english = [
+      c.symptoms.length ? `What the user said: ${c.symptoms.join("; ")}.` : "",
+      c.instructions.length ? `Instructions confirmed by the doctor: ${c.instructions.join("; ")}.` : "",
+      `Understanding: ${STATUS_INFO[c.status].label.replace(/^[^A-Za-z]+/, "")}.`,
+    ].filter(Boolean).join(" ");
+    setPreparingId(c.id);
+    setToast("");
+    warmUp("en", language.code);
+    try {
+      const text = language.code === "en" ? english : await translateText(english, "en", language.code);
+      upsertConsultation({ ...c, savedId: c.id, nativeSummary: text });
+      setItems(listConsultations());
+    } catch {
+      setToast(`Not translated yet. Prepare ${language.name} and translate when ready.`);
+    } finally {
+      setPreparingId(null);
+    }
   }
 
   function reset() {
@@ -148,11 +170,20 @@ export default function History() {
             const medical = isMedical(c);
             return (
               <li key={c.id} className="rounded-2xl border border-slate-200 p-4 flex flex-col gap-1">
-                <p className="font-semibold text-blue-900">{c.title ?? conversationName(c)}{c.patientName ? ` · ${c.patientName}` : ""}</p>
+                <p className="font-semibold text-blue-900">{c.nativeSummary || "Not translated yet"}</p>
+                <p className="text-sm text-slate-600">{c.title ?? conversationName(c)}{c.patientName ? ` · ${c.patientName}` : ""}</p>
+                {!c.nativeSummary && (
+                  <button
+                    onClick={() => void prepareNativeSummary(c)}
+                    disabled={preparingId === c.id}
+                    className="self-start text-sm font-semibold text-teal-800 underline disabled:opacity-50"
+                  >
+                    {preparingId === c.id ? "Preparing…" : `Prepare ${findLanguage(c.patientLang ?? "hi").name} and translate`}
+                  </button>
+                )}
                 {c.draft && <p className="text-xs font-semibold text-orange-700">Kept automatically when the app closed (not confirmed)</p>}
                 <p className="text-xs text-slate-500">{consultationTitle(c.id)} · {c.facility}</p>
                 <p className="text-sm text-slate-600">{formatDate(c.date)}, {c.time} · {c.patientLanguage} ↔ {c.doctorLanguage}</p>
-                {c.symptoms[0] && <p className="text-sm text-slate-700">Main concern: {c.symptoms[0]}</p>}
                 {medical ? (
                   <>
                     <p className="text-sm">{risk.dot} Communication risk: {risk.level}</p>

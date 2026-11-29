@@ -11,11 +11,20 @@ import DemoBanner from "../components/DemoBanner";
 
 type Step = "language" | "name" | "role" | "next";
 
+function savedLanguage(): string {
+  try {
+    const code = localStorage.getItem("vanisetu.lang");
+    return LANGUAGES.find((language) => language.code === code)?.code ?? "hi";
+  } catch {
+    return "hi";
+  }
+}
+
 export default function Home() {
   const navigate = useNavigate();
   const live = liveTranslationSupported();
   const [step, setStep] = useState<Step>("language");
-  const [lang, setLang] = useState("hi");
+  const [lang, setLang] = useState(savedLanguage);
   const [name, setName] = useState("");
   const [isDoctor, setIsDoctor] = useState(false);
   const [listening, setListening] = useState(false);
@@ -24,11 +33,11 @@ export default function Home() {
 
   // Latest values for voice callbacks (state arrives one render later).
   const nameRef = useRef("");
-  const langRef = useRef("hi");
+  const langRef = useRef(lang);
   const greeted = useRef(false);
   const session = useRef<CaptureSession | null>(null);
 
-  // Manual set-up (doctors / judges).
+  // Manual set-up (doctors).
   const [userLang, setUserLang] = useState("auto");
   const [doctorLang, setDoctorLang] = useState("en");
   const [userName, setUserName] = useState("");
@@ -65,55 +74,49 @@ export default function Home() {
     greeted.current = true;
     setNeedTap(false);
     warmUpDetector();
-    const order = ["en", "hi", "kn", "ta", "te", "mr", "bn", "ml", "gu", "pa", "or"];
-    let blocked = false;
-    order.forEach((code, i) => {
-      const u = new SpeechSynthesisUtterance(code === "en" ? "Hello! Welcome to Vaani Setu." : GREETING[code]);
-      u.lang = findLanguage(code).speech;
-      u.rate = 0.9;
-      u.onerror = (e) => {
-        if ((e as SpeechSynthesisErrorEvent).error === "not-allowed" && !blocked) {
-          blocked = true;
-          greeted.current = false;
-          setNeedTap(true);
-        }
-      };
-      window.speechSynthesis.speak(u);
-      if (i === order.length - 1) {
-        const ask = new SpeechSynthesisUtterance("Please say the name of your language, like Kannada, Tamil or Hindi, or just say hello.");
-        ask.lang = "en-IN";
-        ask.rate = 0.9;
-        ask.onend = () => listenForLanguage();
-        window.speechSynthesis.speak(ask);
-      }
-    });
+    const started = speakText("Hello! Welcome to VANISETU.", "en-IN", () => {
+      speakText(
+        "Please say the name of your language, like Kannada, Tamil or Hindi, or just say hello.",
+        "en-IN",
+        listenForLanguage,
+        "female"
+      );
+    }, "female");
+    if (!started) {
+      greeted.current = false;
+      setNeedTap(true);
+    }
   }
 
-  // A Hindi/English listener understands language names ("Kannada", "कन्नड़") reliably.
-  // Otherwise the letters of the reply decide; Hindi is the last guess.
+  // Keep the remembered speech language when returning here; use Hindi only before a language is chosen.
   function listenForLanguage() {
-    listen("hi", async (heard) => {
+    listen(langRef.current, async (heard) => {
       if (SAYS.previous.test(heard)) return navigate("/history");
       const named = languageFromWords(heard);
       const found = named ? { code: named } : await detectLanguage(heard);
-      const code = found.code && found.code !== "unsupported" ? found.code : "hi";
+      const code = found.code && found.code !== "unsupported" ? found.code : langRef.current;
       pickLanguage(code, false);
     });
   }
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(() => {
       greetOnce();
-      setTimeout(() => {
+      fallbackTimer = setTimeout(() => {
         if (greeted.current && !window.speechSynthesis.speaking && !session.current) {
           window.speechSynthesis.cancel();
           greeted.current = false;
           setNeedTap(true);
         }
-      }, 1500);
+      }, 5000);
     }, 300);
-    return () => { clearTimeout(t); stopAll(); };
+    return () => {
+      clearTimeout(t);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      stopAll();
+    };
   }, []);
 
   // ---------- Step 2: name (optional) – no second greeting ----------
@@ -204,13 +207,15 @@ export default function Home() {
       📂 My Conversations
     </Link>
   );
+  const backButton = (onClick: () => void) => (
+    <button onClick={onClick} className="self-start rounded-xl px-2 py-2 text-sm font-semibold text-teal-800">← Back</button>
+  );
   const listeningBox = listening && (
     <p className="w-full rounded-2xl bg-teal-50 p-3 text-lg font-semibold text-teal-800" aria-live="polite">🎤 Listening… {hint || "take your time."}</p>
   );
 
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center p-6">
-      <div className="w-full max-w-[420px] flex flex-col items-center gap-5 text-center">
+    <div className="mx-auto flex w-full max-w-[430px] flex-col items-center gap-5 p-4 pb-8 text-center">
         <DemoBanner />
         {needTap && (
           <button onClick={greetOnce} className="fixed inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-teal-700/95 p-6 text-white" aria-label="Tap anywhere to start">
@@ -247,6 +252,7 @@ export default function Home() {
 
         {step === "name" && (
           <div className="w-full flex flex-col gap-3">
+            {backButton(() => { stopAll(); setStep("language"); })}
             <p className="text-sm text-slate-600">{findLanguage(lang).native} · {findLanguage(lang).name}</p>
             <p className="text-2xl font-bold text-blue-900">What is your name?</p>
             <p className="text-slate-600">Say it, type it, or continue without a name.</p>
@@ -261,6 +267,7 @@ export default function Home() {
 
         {step === "role" && (
           <div className="w-full flex flex-col gap-3">
+            {backButton(() => { stopAll(); setStep("name"); })}
             <p className="text-2xl font-bold text-blue-900">{name ? `Thank you, ${name}.` : "Thank you."}</p>
             <p className="text-lg text-slate-800">Are you the doctor?</p>
             {listeningBox}
@@ -272,10 +279,13 @@ export default function Home() {
 
         {step === "next" && (
           <div className="w-full flex flex-col gap-3">
+            {backButton(() => { stopAll(); setStep("role"); })}
             <p className="text-2xl font-bold text-blue-900">{name ? `${name}, shall we start?` : "Shall we start?"}</p>
             {listeningBox}
             <button onClick={() => begin()} className={`${big} bg-teal-600 text-white`}>🎤 Start consultation</button>
-            {conversationsLink}
+            <Link to="/history" onClick={stopAll} className={`${big} flex items-center justify-center border-2 border-teal-600 text-teal-800`}>
+              Previous consultations
+            </Link>
             <p className="text-xs text-slate-500">You can say “start” or “show my previous consultations”.</p>
           </div>
         )}
@@ -284,8 +294,19 @@ export default function Home() {
           <button onClick={() => { stopAll(); setStep("language"); }} className="text-sm text-slate-500 underline">Choose another language</button>
         )}
 
+        <p className="text-sm text-slate-600">Supports: English • Hindi • Kannada • Tamil • Telugu • Marathi • Bengali • Gujarati • Punjabi • Malayalam • Odia</p>
+        <details className="w-full text-left text-xs text-slate-500">
+          <summary className="cursor-pointer">About this demo</summary>
+          <ul className="mt-2 list-disc pl-5 flex flex-col gap-1">
+            <li>{hasKey() ? "AI key set." : "Demo mode: no API keys are used (key not set). The sample consultation always works offline."}</li>
+            <li>{live ? "Live translation runs on this device in Chrome (free)." : "Live translation needs recent desktop Chrome."}</li>
+            <li>The reply voice tries to match the speaker (male or female) from voice pitch; this is an estimate.</li>
+            <li>The doctor can dictate with any dictation tool, such as Wispr Flow, into the text box.</li>
+            <li>All data is fictional and saved only in this browser.</li>
+          </ul>
+        </details>
         <details className="w-full text-left">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-700">Set up manually (doctor / judges)</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-slate-700">Set up manually (Doctors)</summary>
           <div className="mt-2 flex flex-col gap-2">
             <label className="text-sm text-slate-600" htmlFor="userName">User's name (optional)</label>
             <input id="userName" value={userName} onChange={(e) => setUserName(e.target.value)} className={field} placeholder="e.g. Ravi" />
@@ -303,19 +324,6 @@ export default function Home() {
             <button onClick={startManual} className={`${big} bg-slate-800 text-white`}>Start conversation</button>
           </div>
         </details>
-
-        <p className="text-sm text-slate-600">Supports: English • Hindi • Kannada • Tamil • Telugu • Marathi • Bengali • Gujarati • Punjabi • Malayalam • Odia</p>
-        <details className="w-full text-left text-xs text-slate-500">
-          <summary className="cursor-pointer">About this demo</summary>
-          <ul className="mt-2 list-disc pl-5 flex flex-col gap-1">
-            <li>{hasKey() ? "AI key set." : "Demo mode: no API keys are used (key not set). The sample consultation always works offline."}</li>
-            <li>{live ? "Live translation runs on this device in Chrome (free)." : "Live translation needs recent desktop Chrome."}</li>
-            <li>The reply voice tries to match the speaker (male or female) from voice pitch; this is an estimate.</li>
-            <li>The doctor can dictate with any dictation tool, such as Wispr Flow, into the text box.</li>
-            <li>All data is fictional and saved only in this browser.</li>
-          </ul>
-        </details>
-      </div>
     </div>
   );
 }

@@ -25,7 +25,7 @@ export default function TeachBack() {
 
   if (!current || !current.expectedUnderstanding) {
     return (
-      <PageShell title="Teach-back" back="/consult" backLabel="Back to Consultation">
+      <PageShell title="Teach-back">
         <p className="text-slate-700">There is no confirmed instruction yet. Finish the safety check in the consultation first.</p>
         <Link to="/consult" className="text-teal-700 underline">Go to Consultation</Link>
       </PageShell>
@@ -123,7 +123,7 @@ export default function TeachBack() {
   const canAnswer = asked && (result === null || (result === "Mismatch" && explained));
 
   return (
-    <PageShell title="Verify Understanding" back="/consult" backLabel="Back to Consultation" step={2}>
+    <PageShell title="Verify Understanding" step={2}>
       <div className="rounded-2xl bg-blue-50 p-4">
         <p className="text-sm text-slate-600">Doctor's instruction (in {patient.name})</p>
         <p className="text-lg font-semibold text-blue-900">{instruction}</p>
