@@ -14,9 +14,7 @@ const SEEDED_KEY = "vanisetu.samplesSeeded";
 function markSeeded() {
   try { localStorage.setItem(SEEDED_KEY, "1"); } catch { /* ignore */ }
 }
-function alreadySeeded() {
-  try { return localStorage.getItem(SEEDED_KEY) === "1"; } catch { return true; }
-}
+
 
 // Finds conversations by name, title, symptoms or words in any language ("yesterday fever", "Chandan", "ಜ್ವರ").
 // Returns a score (0 = no match); more matching words rank higher.
@@ -44,13 +42,8 @@ function matches(c: Consultation, query: string): boolean {
 export default function History() {
   const navigate = useNavigate();
   // First visit: add six fictional sample conversations so judges see every outcome straight away.
-  const [items, setItems] = useState(() => {
-    if (!alreadySeeded()) {
-      addSamples(sampleConsultations());
-      markSeeded();
-    }
-    return listConsultations();
-  });
+  // Starts empty. Sample conversations are added only when someone taps "Add sample conversations".
+  const [items, setItems] = useState(listConsultations);
   const [query, setQuery] = useState("");
   // The same request translated to English, so "ಜ್ವರ" also finds "fever".
   const [englishQuery, setEnglishQuery] = useState("");

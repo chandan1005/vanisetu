@@ -6,7 +6,7 @@
 3. Top of the consultation: "Speaking as: User (Guest) · Add name · I am the doctor" (optional).
 
 ## Flow 1 – Start
-1. **Home**: the doctor sets up once: patient name (optional), patient language (default **Hindi**; switches automatically), doctor name and doctor language (default English).
+1. **Home**: the doctor sets up once: patient name (optional), patient language (default **Hindi**; switches automatically), doctor name and doctor language (default English, changeable on Home or in the consultation).
 2. The Home screen shows two status lines:
    - "AI key not set: using scripted demo lines" (Round 2 rule: no keys).
    - "Live translation: available" (recent desktop Chrome) or "not available" (other browsers).
@@ -25,11 +25,10 @@ The demo lines themselves are fixed: a Hindi patient sentence and an English doc
 
 ## Flow 3 – Hands-free conversation (real users)
 1. The card is shown **in English and in the user's language** (e.g. "🎤 ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ / Speak in Kannada – tell the doctor how you are feeling, I will translate").
-2. Tap **🎤 Speak in Kannada** once. VANISETU listens in the user's language; words appear live. After **about 7 seconds of silence** it translates **by itself** and reads it aloud for the doctor – no "shall I translate?" question, no typing.
-3. During each handoff, the consultation screen shows whether it is the user's or doctor's turn and the language expected for that turn. VANISETU alternates turns automatically; the cue identifies the expected speaker, not the person's voice.
-4. Then it **listens to the doctor automatically** (doctor's language), translates the reply into the user's language and reads it aloud, then listens to the user again – a hands-free loop.
-5. It only asks something when needed: if it did not understand clearly (low recognition confidence), it says in the same language: "Sorry, I did not understand clearly. Please say it again. If you speak another language, say its name." – once – then listens again.
-6. **Another language:** a confidently detected sentence in another supported language is translated from that source language for the other person. For a user who selected Kannada, the doctor receives the doctor's-language translation and the user also sees a Kannada translation; Kannada remains the user's preferred language. Saying a language name on its own ("Telugu", "ತೆಲುಗು", "తెలుగు") or using the selector changes the preferred listening language. The browser microphone listens in one selected locale at a time, so it may not recognize speech in a different language; typed/dictated text can still be detected and translated.
+2. Tap **🎤 Speak in Kannada** once. VANISETU listens in the selected language; words appear live. After either person is silent for **7 seconds**, it translates **by itself** and reads it aloud for the other person – no "shall I translate?" question, no typing.
+3. Then it **listens to the doctor automatically** (English by default; the doctor can change this in the language selector), translates the reply into the user's language and reads it aloud, then listens to the user again – a hands-free loop.
+4. It only asks something when needed: if it did not understand clearly (low recognition confidence), it says in the same language: "Sorry, I did not understand clearly. Please say it again. If you speak another language, say its name." – once – then listens again.
+5. **Another language:** if detected speech or typed text is in a different supported language, VANISETU identifies the speaker using the selected doctor/user languages; a new non-English language is assigned to the user, translated, and becomes the user's active language. If the user or doctor says a language name on its own ("Telugu", "ತೆಲುಗು", "తెలుగు"), VANISETU switches that person's language. (A browser microphone set to Kannada may not recognise spoken Telugu words reliably – saying the language name or changing the selector is the reliable way.)
 6. Doctor instructions with doses still pause for the **Quick check with the doctor** (one tap), then the loop continues.
 7. **✓ Done – translate now** finishes early; **■ Stop listening** pauses the loop. Say "end" to finish (save / don't save).
 8. Voices: the greeting is female; translations use a voice matching the speaker (male/female from voice pitch). Natural/Online voices are preferred. Without a native voice, the Hindi voice reads the text in Devanagari letters (sounds less native) – install a native voice for the best sound (see README).

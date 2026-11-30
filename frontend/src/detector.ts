@@ -47,6 +47,23 @@ export function detectByScript(text: string, devanagari: "hi" | "mr" = "hi"): st
 
 export type Detection = { code: string | null; sure: boolean };
 
+export function speakerForDetectedLanguage(
+  code: string | null,
+  sure: boolean,
+  doctorLanguage = "en",
+  patientLanguage?: string
+): "doctor" | "patient" | null {
+  if (!code || code === "unsupported") return null;
+  const isDoctorLanguage = code === doctorLanguage;
+  const isPatientLanguage = code === patientLanguage;
+  if (isDoctorLanguage && isPatientLanguage) return null;
+  if (isDoctorLanguage) return "doctor";
+  if (isPatientLanguage) return "patient";
+  if (code === "en") return "doctor";
+  if (sure) return "patient";
+  return null;
+}
+
 // Returns the language of a sentence. "sure" is true when the letters prove it (Indian scripts)
 // or the detector is confident. Latin text without the detector is reported as English, not sure.
 export async function detectLanguage(text: string, devanagari: "hi" | "mr" = "hi"): Promise<Detection> {

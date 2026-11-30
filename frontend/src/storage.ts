@@ -35,20 +35,10 @@ export function getConsultation(id: string): Consultation | undefined {
   return listConsultations().find((c) => c.id === id);
 }
 
-function nextConsultationNumber(list: Consultation[]): number {
-  return Math.max(
-    0,
-    ...list.map((c) => {
-      const match = /^C(\d+)$/i.exec(c.id);
-      return match ? Number(match[1]) || 0 : 0;
-    })
-  ) + 1;
-}
-
 // Saves a finished consultation and gives it the next id (C001, C002...).
 export function saveConsultation(c: Consultation): Consultation {
   const list = listConsultations();
-  const next = { ...c, id: `C${String(nextConsultationNumber(list)).padStart(3, "0")}` };
+  const next = { ...c, id: `C${String(list.length + 1).padStart(3, "0")}` };
   write(LIST_KEY, [next, ...list]);
   return next;
 }
@@ -71,8 +61,8 @@ export function upsertConsultation(input: Consultation, opts: { draft?: boolean 
 // Adds sample conversations below the user's own ones (so real conversations stay on top).
 export function addSamples(samples: Consultation[]): void {
   const list = listConsultations();
-  let next = nextConsultationNumber(list);
-  const added = samples.map((c) => ({ ...c, id: `C${String(next++).padStart(3, "0")}` })).reverse();
+  const start = list.length;
+  const added = samples.map((c, i) => ({ ...c, id: `C${String(start + i + 1).padStart(3, "0")}` })).reverse();
   write(LIST_KEY, [...list, ...added]);
 }
 

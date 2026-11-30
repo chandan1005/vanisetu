@@ -8,9 +8,19 @@ export const GREETING: Record<string, string> = {
   bn: "নমস্কার", ml: "നമസ്കാരം", gu: "નમસ્તે", pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ", or: "ନମସ୍କାର",
 };
 
-type PromptKey = "clarify" | "switched" | "welcome" | "name" | "saveAsk" | "saved" | "discarded" | "isDoctor" | "startOrPrevious" | "ready" | "translateOrMore" | "endAsk" | "ended" | "shareSoon" | "summarySaved";
+type PromptKey = "sayAgainStart" | "whichLanguage" | "clarify" | "switched" | "welcome" | "name" | "saveAsk" | "saved" | "discarded" | "isDoctor" | "startOrPrevious" | "ready" | "translateOrMore" | "endAsk" | "ended" | "shareSoon" | "summarySaved";
 
 const PROMPTS: Record<PromptKey, Record<string, string>> = {
+  sayAgainStart: {
+    en: "Please say start to begin, or say previous to see old conversations.",
+    hi: "शुरू करने के लिए 'शुरू' कहिए, या पुरानी बातचीत के लिए 'पुरानी' कहिए।",
+    kn: "ಪ್ರಾರಂಭಿಸಲು 'ಶುರು' ಎಂದು ಹೇಳಿ, ಅಥವಾ ಹಳೆಯ ಸಂಭಾಷಣೆಗಳಿಗೆ 'ಹಳೆಯ' ಎಂದು ಹೇಳಿ.",
+    te: "ప్రారంభించడానికి 'మొదలు' అని చెప్పండి, లేదా పాత సంభాషణల కోసం 'పాత' అని చెప్పండి.",
+    ta: "தொடங்க 'தொடங்கு' என்று சொல்லுங்கள், அல்லது பழைய உரையாடல்களுக்கு 'பழைய' என்று சொல்லுங்கள்.",
+  },
+  whichLanguage: {
+    en: "Welcome. User, please say your language, for example Kannada, Tamil or Hindi.",
+  },
   clarify: {
     en: "Sorry, I did not understand clearly. Please say it again. If you speak another language, say its name.",
     hi: "माफ़ कीजिए, मैं ठीक से समझ नहीं पाया। कृपया फिर से कहिए। अगर आप दूसरी भाषा बोलते हैं, तो उसका नाम बताइए।",
@@ -166,10 +176,10 @@ export const SAYS = {
   save: /\b(save|keep|yes|haan|han|ok)\b|सेव|रखो|हाँ|हां|ಉಳಿಸಿ|ಹೌದು|சேமி|ஆமாம்|సేవ్|అవును|जतन|সংরক্ষণ|സേവ്|સાચવો|ਸੰਭਾਲੋ|ସେଭ୍/i,
   discard: /don'?t save|do not save|discard|delete|no|nahi|nahin|मत|नहीं|ಬೇಡ|வேண்டாம்|వద్దు|नको|না|വേണ്ട|ના|ਨਹੀਂ|ନାହିଁ/i,
   skip: /\b(skip|no name|without|continue|later)\b|छोड़|बिना नाम|नाम नहीं|ಬೇಡ|வேண்டாம்|వద్దు/i,
-  yes: /\b(yes|yeah|ok|okay|haan|han|ha|ji|theek|thik|sure|correct)\b|हाँ|हां|जी|ठीक|ಹೌದು|ಸರಿ|ஆமாம்|சரி|అవును|సరే|होय|হ্যাঁ|ঠিক|ഉവ്വ്|હા|ਹਾਂ|ହଁ/i,
+  yes: /\b(yes|yeah|ok|okay|haan|han|ha|ji|theek|thik|sure|correct|right)\b|हाँ|हां|जी|ठीक|ओके|ಹೌದು|ಸರಿ|ಆಯ್ತು|ಓಕೆ|ஆமாம்|சரி|ஓகே|అవును|సరే|ఓకే|होय|हो\b|হ্যাঁ|ঠিক|ഉവ്വ്|അതെ|ശരി|હા|ਹਾਂ|ਠੀਕ|ହଁ|ଠିକ/i,
   no: /\b(no|nahi|nahin|nope)\b|नहीं|नही|ಇಲ್ಲ|இல்லை|లేదు|नाही|না|ഇല്ല|ના|ਨਹੀਂ|ନା/i,
-  start: /\b(start|begin|new|consult|conversation|shuru)\b|शुरू|प्रारंभ|ಪ್ರಾರಂಭ|ಶುರು|தொடங்க|ప్రారంభ|सुरू|শুরু/i,
-  previous: /\b(previous|old|history|earlier|yesterday|past|purani|pichli)\b|पुरानी|पिछली|पिछला|कल|ಹಿಂದಿನ|முந்தைய|పాత|आधीच|আগের/i,
+  start: /\b(start|begin|new|consult|consultation|conversation|shuru|chalo|go)\b|शुरू|प्रारंभ|स्टार्ट|चलो|ಪ್ರಾರಂಭ|ಶುರು|ಆರಂಭ|ಸ್ಟಾರ್ಟ್|ಮಾಡೋಣ|ಸಮಾಲೋಚನೆ|தொடங்க|ஆரம்ப|ஸ்டார்ட்|ప్రారంభ|మొదలు|మొదలుపెట్ట|స్టార్ట్|सुरू|चालू|শুরু|স্টার্ট|തുടങ്ങ|ആരംഭ|സ്റ്റാർട്ട്|શરૂ|સ્ટાર્ટ|ਸ਼ੁਰੂ|ਸਟਾਰਟ|ଆରମ୍ଭ|ଶୁରୁ|ଷ୍ଟାର୍ଟ/i,
+  previous: /\b(previous|old|history|earlier|yesterday|past|purani|pichli|my conversations)\b|पुरानी|पुराना|पिछली|पिछला|कल|प्रीवियस|ಹಿಂದಿನ|ಹಳೆಯ|ನಿನ್ನೆ|ಪ್ರೀವಿಯಸ್|முந்தைய|பழைய|நேற்று|పాత|గత|నిన్న|आधीच|जुने|आगের|আগের|পুরানো|പഴയ|മുമ്പത്തെ|જૂની|અગાઉની|ਪੁਰਾਣੀ|ਪਿਛਲੀ|ପୁରୁଣା|ପୂର୍ବ/i,
   end: /\b(end|finish|finished|stop|close|bye|that'?s all|done)\b|बंद|खत्म|समाप्त|बस|रुको|ಮುಗಿ|ನಿಲ್ಲಿಸಿ|முடி|நிறுத்து|ముగి|ఆపు|संपल|থাম|শেষ/i,
   share: /\b(share|send|whatsapp)\b|शेयर|भेज|ಹಂಚ|பகிர்|షేర్|पाठव|শেয়ার/i,
   doctor: /\b(doctor|dr)\b|डॉक्टर|डाक्टर|ವೈದ್ಯ|மருத்துவ|డాక్టర్|ডাক্তার/i,
@@ -187,4 +197,11 @@ export function cleanName(text: string): string {
     .slice(0, 3)
     .map((w) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w))
     .join(" ");
+}
+
+// "Start" in any form: the word list above, English words written in Indian scripts
+// (ಸ್ಟಾರ್ಟ್ ಕಾನ್ವರ್ಸೇಷನ್, स्टार्ट करो…), and partial matches like "start conversation" or "stat".
+const START_LOOSE = /(^|\s)(st?a+r?t|staat|stat)|conversa|consulta|ಸ್ಟಾರ|ಕಾನ್ವರ್ಸ|ಕನ್ಸಲ್ಟ|स्टार|कन्वर्स|कंसल्ट|స్టార|కన్వర్స|ஸ்டார|கான்வர்ச|സ്റ്റാർ|স্টার|સ્ટાર|ਸਟਾਰ|ଷ୍ଟାର/i;
+export function saysStart(text: string): boolean {
+  return SAYS.start.test(text) || START_LOOSE.test(text);
 }

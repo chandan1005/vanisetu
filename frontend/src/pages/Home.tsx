@@ -6,7 +6,8 @@ import { LANGUAGES, findLanguage } from "../languages";
 import { liveTranslationSupported, warmUpConsultation } from "../translator";
 import { detectLanguage, warmUpDetector } from "../detector";
 import { canListen, captureSpeech, hasVoiceFor, speakText, stopSpeaking, voicesReady, type CaptureSession } from "../speech";
-import { GREETING, SAYS, cleanName, languageFromWords, prompt } from "../prompts";
+import { GREETING, SAYS, cleanName, languageFromWords, prompt, saysStart } from "../prompts";
+import { bi } from "../uiText";
 import PageShell from "../components/PageShell";
 
 type Step = "language" | "next";
@@ -28,11 +29,11 @@ export default function Home() {
   const greeted = useRef(false);
   const session = useRef<CaptureSession | null>(null);
 
-  // Manual set-up (doctors ).
+  // Manual set-up (doctors / judges).
   const [userLang, setUserLang] = useState("auto");
   const [doctorLang, setDoctorLang] = useState("en");
   const [userName, setUserName] = useState("");
-  const [doctorName, setDoctorName] = useState("Dr. Smith");
+  const [doctorName, setDoctorName] = useState("Dr. Demo");
 
   function stopAll() {
     session.current?.stop();
@@ -124,12 +125,13 @@ export default function Home() {
     warmUpConsultation(code, code === "en" ? "hi" : "en");
     setStep("next");
     // No second greeting and no name/role questions: name and role are optional at the top of the consultation.
-    void sayThen("startOrPrevious", code, () =>
-      listen(code, (answer) => {
-        if (SAYS.previous.test(answer)) navigate("/history");
-        else if (SAYS.start.test(answer) || SAYS.yes.test(answer)) begin(false);
-      })
-    );
+    const decide = (answer: string, retry: boolean) => {
+      if (SAYS.previous.test(answer)) navigate("/history");
+      else if (saysStart(answer) || SAYS.yes.test(answer)) begin(false);
+      else if (retry) void sayThen("sayAgainStart", code, () => listen(code, (a) => decide(a, false)));
+      else setHint("Tap “Start Consultation” or “My Conversations”.");
+    };
+    void sayThen("startOrPrevious", code, () => listen(code, (answer) => decide(answer, true)));
   }
 
   function begin(doctor = isDoctor) {
@@ -142,6 +144,7 @@ export default function Home() {
     const c = doctor
       ? newConsultation("hi", code, { doctor: who || "Doctor" })
       : newConsultation(code, code === "en" ? "hi" : "en", { patient: who });
+    c.langConfirmed = true;
     setCurrent(c);
     warmUpDetector();
     warmUpConsultation(c.patientLang ?? "hi", c.doctorLang ?? "en");
@@ -154,6 +157,7 @@ export default function Home() {
     if (draft && draft.turns.length > 0) upsertConsultation(draft, { draft: true });
     clearCurrent();
     const c = newConsultation(userLang === "auto" ? "hi" : userLang, doctorLang, { patient: userName, doctor: doctorName });
+    c.langConfirmed = userLang !== "auto"; // "Detect automatically": the consultation detects the user's language first
     setCurrent(c);
     warmUpDetector();
     warmUpConsultation(c.patientLang ?? "hi", doctorLang);
@@ -193,6 +197,7 @@ export default function Home() {
         {step === "language" && (
           <>
             <div>
+              <img src="/icons/vanisetu.svg" alt="VANISETU logo" width={84} height={84} className="mx-auto mb-2 rounded-3xl shadow-md" />
               <p className="text-3xl font-bold text-blue-900">Hello 👋</p>
               <h1 className="mt-1 text-2xl font-bold text-blue-900">Welcome to VANISETU</h1>
               <p className="mt-2 text-slate-700">I can help people speaking different languages communicate.</p>
@@ -221,11 +226,25 @@ export default function Home() {
         {step === "next" && (
           <div className="w-full flex flex-col gap-3">
             <p className="text-sm text-slate-600">{findLanguage(lang).native} · {findLanguage(lang).name}</p>
-            <p className="text-2xl font-bold text-blue-900">Shall we start?</p>
-            {listeningBox}
-            <button onClick={() => begin(false)} className={`${big} bg-teal-600 text-white`}>🎤 Start Consultation</button>
-            {conversationsLink}
-            <p className="text-xs text-slate-500">You can say “start” or “show my previous conversations”. Name and role can be added at the top of the consultation.</p>
+            {(() => {
+              const two = (k: Parameters<typeof bi>[0]) => {
+                const t = bi(k, lang);
+                return t.native ? <>{t.native}<span className="block text-sm font-medium opacity-80">{t.en}</span></> : t.en;
+              };
+              return (
+                <>
+                  <p className="text-2xl font-bold text-blue-900">{two("shallStart")}</p>
+                  {listeningBox}
+                  <button onClick={() => begin(false)} className={`${big} bg-teal-600 py-2 text-white`}>🎤 {two("startConsult")}</button>
+                  <Link to="/history" onClick={stopAll} className={`${big} flex flex-col items-center justify-center border-2 border-slate-400 py-2 text-slate-700`}>
+                    <span>📂 {bi("myConvos", lang).native || bi("myConvos", lang).en}</span>
+                    {bi("myConvos", lang).native && <span className="text-sm font-medium opacity-80">My Conversations</span>}
+                  </Link>
+                  <p className="text-sm text-slate-600">{two("sayHint")}</p>
+                  <p className="text-xs text-slate-500">Name and role can be added at the top of the consultation.</p>
+                </>
+              );
+            })()}
           </div>
         )}
 

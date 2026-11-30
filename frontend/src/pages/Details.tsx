@@ -113,11 +113,7 @@ export default function Details() {
           {c.turns.map((t, i) => (
             <li key={i} className="rounded-xl bg-slate-50 p-2 text-sm">
               <span className="font-semibold">{t.speaker === "patient" ? c.patientName || "User" : t.speaker === "doctor" ? c.doctorName || "Doctor" : "VANISETU"}</span> ({t.time}): {t.original}
-              {t.sourceLanguage && t.sourceLanguage !== (t.speaker === "patient" ? c.patientLang : c.doctorLang) && (
-                <span className="block text-slate-600">Detected source: {findLanguage(t.sourceLanguage).name}</span>
-              )}
               {t.translation && <span className="block text-blue-900">Translation{t.confirmed ? " (confirmed)" : ""}: {t.translation}</span>}
-              {t.patientTranslation && <span className="block text-teal-900">For user ({findLanguage(c.patientLang).name}): {t.patientTranslation}</span>}
             </li>
           ))}
         </ul>

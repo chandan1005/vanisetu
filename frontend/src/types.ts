@@ -4,8 +4,6 @@ export type Turn = {
   speaker: "patient" | "doctor" | "system";
   original: string;
   translation: string;
-  sourceLanguage?: string;
-  patientTranslation?: string;
   confirmed?: boolean;
   live?: boolean;
   confirmedAs?: string;
@@ -42,6 +40,7 @@ export type Consultation = {
   title?: string;
   draft?: boolean;
   ownerIsDoctor?: boolean;
+  langConfirmed?: boolean;
   doctorLang?: string;
   liveFacts?: string[];
   urgent?: string[];

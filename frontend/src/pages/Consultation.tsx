@@ -6,7 +6,7 @@ import { clearCurrent, deleteConsultation, getCurrent, newConsultation, setCurre
 import { canListen, captureSpeech, speakText, startListening, stopSpeaking, type CaptureSession, type Gender } from "../speech";
 import { findLanguage } from "../languages";
 import { getProgress, liveTranslationSupported, onProgress, translateText, warmUp } from "../translator";
-import { detectLanguage, warmUpDetector } from "../detector";
+import { detectLanguage, speakerForDetectedLanguage, warmUpDetector } from "../detector";
 import { expandAbbreviations, extractFacts, urgentWords, compareFacts } from "../safety";
 import { SAYS, languageFromWords, prompt } from "../prompts";
 import { bi } from "../uiText";
@@ -48,9 +48,8 @@ export default function Consultation() {
   const [data, setData] = useState<ConsultationData>(() => {
     const existing = getCurrent();
     if (existing) return existing;
-    let code = "hi";
-    try { code = localStorage.getItem("vanisetu.lang") || "hi"; } catch { /* ignore */ }
-    const fresh = newConsultation(code, code === "en" ? "hi" : "en");
+    // Opened directly: detect the user's language first.
+    const fresh = { ...newConsultation("hi", "en"), langConfirmed: false };
     setCurrent(fresh);
     return fresh;
   });
@@ -98,13 +97,7 @@ export default function Consultation() {
   useEffect(() => {
     const save = () => {
       const d = dataRef.current;
-      if (
-        d.turns.length === 0 ||
-        ended.current ||
-        d.draft === false ||
-        d.status !== "Not checked" ||
-        window.location.pathname === "/summary"
-      ) return;
+      if (d.turns.length === 0) return;
       const id = upsertConsultation(d, { draft: true }).id; // safety copy, marked "not confirmed"
       dataRef.current = { ...d, savedId: id };
       setCurrent(dataRef.current);
@@ -128,14 +121,7 @@ export default function Consultation() {
   }
   const sys = (text: string): Turn => ({ speaker: "system", original: text, translation: "", time: nowTime() });
 
-  function addPatientTurn(
-    original: string,
-    translation: string,
-    symptom: string,
-    isLive: boolean,
-    sourceLanguage?: string,
-    patientTranslation?: string
-  ) {
+  function addPatientTurn(original: string, translation: string, symptom: string, isLive: boolean) {
     const found = urgentWords(symptom);
     if (found.length) {
       setUrgent((prev) => [...new Set([...prev, ...found])]);
@@ -145,15 +131,7 @@ export default function Consultation() {
       ...prev,
       urgent: found.length ? [...new Set([...(prev.urgent ?? []), ...found])] : prev.urgent,
       symptoms: symptom && !prev.symptoms.includes(symptom) ? [...prev.symptoms, symptom] : prev.symptoms,
-      turns: [...prev.turns, {
-        speaker: "patient",
-        original,
-        translation,
-        sourceLanguage,
-        patientTranslation,
-        live: isLive,
-        time: nowTime(),
-      }],
+      turns: [...prev.turns, { speaker: "patient", original, translation, live: isLive, time: nowTime() }],
     }));
   }
 
@@ -205,12 +183,7 @@ export default function Consultation() {
   }
 
   // ---------- Sample (scripted) lines ----------
-  async function handleScripted(
-    speaker: Who,
-    text: string,
-    result: ReturnType<typeof matchUtterance>,
-    sourceLanguage?: string
-  ) {
+  async function handleScripted(speaker: Who, text: string, result: ReturnType<typeof matchUtterance>) {
     const d = dataRef.current;
     if (speaker === "doctor") {
       const check = needsClarification(result.flags);
@@ -227,18 +200,8 @@ export default function Consultation() {
       setRetry({ speaker, text: result.translation, from: "en", to: listener });
       return;
     }
-    if (speaker === "doctor") {
-      addTurns([{ speaker, original: text, translation: out, sourceLanguage, time: nowTime() }]);
-    } else {
-      const patientCode = d.patientLang ?? "hi";
-      const patientTranslation = patientCode === "en" || sourceLanguage === patientCode
-        ? undefined
-        : await toListener(result.translation, patientCode);
-      if (patientCode !== "en" && patientTranslation === null) {
-        addTurns([sys(`Could not also translate this into the user's preferred language. Prepare ${findLanguage(patientCode).name} and try again.`)]);
-      }
-      addPatientTurn(text, out, result.translation, false, sourceLanguage, patientTranslation ?? undefined);
-    }
+    if (speaker === "doctor") addTurns([{ speaker, original: text, translation: out, time: nowTime() }]);
+    else addPatientTurn(text, out, result.translation, false);
     sayTranslation(out, listener, speaker);
   }
 
@@ -257,61 +220,69 @@ export default function Consultation() {
           return;
         }
         const translation = await translateText(text, from, to);
-        addTurns([{ speaker, original: text, translation, sourceLanguage: from, live: true, time: nowTime() }]);
+        addTurns([{ speaker, original: text, translation, live: true, time: nowTime() }]);
         sayTranslation(translation, to, speaker, english);
       } else {
         const translation = await translateText(text, from, to);
-        const preferredLanguage = dataRef.current.patientLang ?? "hi";
-        let patientTranslation: string | undefined;
-        if (from !== preferredLanguage) {
-          try {
-            patientTranslation = await translateText(text, from, preferredLanguage);
-          } catch (err) {
-            const message = err instanceof Error ? err.message : "Translation failed.";
-            addTurns([sys(`Could not also translate this into the user's preferred language: ${message}`)]);
-          }
-        }
-        addPatientTurn(text, translation, english, true, from, patientTranslation);
+        addPatientTurn(text, translation, english, true);
         sayTranslation(translation, to, speaker, english);
       }
       setRetry(null);
       setNote(`✓ Translated. ${nameOf(other(speaker))} can reply now.`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Live translation failed.";
-      addTurns([{ speaker, original: text, translation: "", sourceLanguage: from, live: true, time: nowTime() }, sys(`Not translated yet: ${message}`)]);
+      addTurns([{ speaker, original: text, translation: "", live: true, time: nowTime() }, sys(`Not translated yet: ${message}`)]);
       setRetry({ speaker, text, from, to });
     }
     setStatus("Ready");
   }
 
-  // ---------- Detect the source language without changing either person's preference ----------
+  // ---------- Who spoke, in which language ----------
+  // Selected languages identify each speaker; English defaults to the doctor, and new languages to the user.
   async function route(text: string, expected?: Who) {
     const d = dataRef.current;
-    const scripted = matchUtterance(text);
-    const speaker = expected ?? (
-      scripted.flags.includes("unclear") ? turn : scripted.flags.length ? "doctor" : "patient"
-    );
-    const preferredLanguage = speaker === "patient" ? d.patientLang ?? "hi" : d.doctorLang ?? "en";
-    const found = await detectLanguage(text, preferredLanguage === "mr" ? "mr" : "hi");
+    let doctorCode = d.doctorLang ?? "en";
+    let patientCode = d.patientLang ?? "hi";
+
+    const found = await detectLanguage(text, patientCode === "mr" ? "mr" : "hi");
     if (found.code === "unsupported") {
       const list = LANGUAGES.map((l) => l.name).join(", ");
       addTurns([sys(`This language is not supported yet. I support: ${list}.`)]);
       speakText(`Sorry, I do not support this language yet. I support ${list}.`, "en-IN");
       return;
     }
-    const sourceLanguage = found.code && found.sure ? found.code : preferredLanguage;
-    if (sourceLanguage !== preferredLanguage) {
-      const source = findLanguage(sourceLanguage);
-      const preferred = findLanguage(preferredLanguage);
-      addTurns([sys(`Detected ${nameOf(speaker)} speaking ${source.name}. ${nameOf(speaker)}'s preferred language remains ${preferred.name}.`)]);
+
+    const detectedSpeaker = speakerForDetectedLanguage(found.code, found.sure, doctorCode, patientCode);
+    let speaker: Who = detectedSpeaker ?? expected ?? turn;
+    if (detectedSpeaker && found.code) {
+      const lang = findLanguage(found.code);
+      if (detectedSpeaker === "doctor") {
+        doctorCode = lang.code;
+        if (d.doctorLang !== lang.code) {
+          setData((prev) => ({ ...prev, doctorLang: lang.code, doctorLanguage: lang.name }));
+          dataRef.current = { ...dataRef.current, doctorLang: lang.code, doctorLanguage: lang.name };
+        }
+      } else {
+        patientCode = lang.code;
+        if (d.patientLang !== lang.code) {
+          setData((prev) => ({ ...prev, patientLang: lang.code, patientLanguage: lang.name }));
+          dataRef.current = { ...dataRef.current, patientLang: lang.code, patientLanguage: lang.name };
+          addTurns([sys(`${nameOf(speaker)} is speaking ${lang.name} (${lang.native}). VANISETU will use ${lang.name} from now on.`)]);
+        }
+      }
     }
+
+    const scripted = matchUtterance(text);
     if (!scripted.flags.includes("unclear")) {
-      await handleScripted(speaker, text, scripted, sourceLanguage);
-      setTurn(other(speaker));
+      const scriptSpeaker = detectedSpeaker ?? expected ?? (scripted.flags.length ? "doctor" : "patient");
+      await handleScripted(scriptSpeaker, text, scripted);
+      setTurn(other(scriptSpeaker));
       return;
     }
-    const listenerLanguage = speaker === "patient" ? d.doctorLang ?? "en" : d.patientLang ?? "hi";
-    await handleLive(speaker, text, sourceLanguage, listenerLanguage);
+
+    const from = speaker === "patient" ? patientCode : doctorCode;
+    const to = speaker === "patient" ? doctorCode : patientCode;
+    await handleLive(speaker, text, from, to);
     setTurn(other(speaker));
   }
 
@@ -361,9 +332,8 @@ export default function Consultation() {
     const code = dataRef.current.patientLang ?? "hi";
     if (keep) {
       const savedNow = upsertConsultation(dataRef.current);
-      dataRef.current = { ...dataRef.current, savedId: savedNow.id, draft: false };
+      dataRef.current = { ...dataRef.current, savedId: savedNow.id };
       setCurrent(dataRef.current);
-      setData(dataRef.current);
       navigate("/summary"); // the summary shows "Saved"; no voice here so nothing overlaps
     } else {
       if (dataRef.current.savedId) deleteConsultation(dataRef.current.savedId);
@@ -449,6 +419,7 @@ export default function Consultation() {
 
   async function playSample() {
     if (sampleRunning.current) return;
+    if (session.current || autoLoop.current) stopListening(); // the sample takes over from live listening
     warmAll();
     sampleRunning.current = true;
     setSampleState("preparing");
@@ -533,6 +504,8 @@ export default function Consultation() {
   const autoLoop = useRef(false);
   const discardNext = useRef(false);
   const clarifiedOnce = useRef(false);
+  const emptyRounds = useRef(0); // listening rounds in a row with no speech
+  const captureId = useRef(0); // ignores results from a listening round that was cancelled
 
   function startCapture(speaker: Who) {
     warmAll();
@@ -544,16 +517,20 @@ export default function Consultation() {
     setPhase("listening");
     setStatus("Listening…");
     discardNext.current = false;
+    const myId = ++captureId.current;
     const d = dataRef.current;
     const lang = findLanguage(speaker === "patient" ? d.patientLang ?? "hi" : d.doctorLang ?? "en").speech;
-    const s = captureSpeech(lang, (heard) => setWords(heard), { onHint: setHint, silenceMs: 7000, hintAfterMs: 3000, noSpeechMs: 25000 });
+    // Waits ~12 s for this person; if nobody speaks, it listens for the other person (whoever talks next).
+    const s = captureSpeech(lang, (heard) => setWords(heard), { onHint: setHint, silenceMs: 7000, hintAfterMs: 3000, noSpeechMs: 12000 });
     session.current = s;
     s.result
       .then(async ({ text, gender, confidence }) => {
+        if (myId !== captureId.current) return;
         session.current = null;
         setPhase("idle");
         setStatus("Ready");
         if (discardNext.current) return;
+        emptyRounds.current = 0;
         if (gender !== "unknown") {
           setData((prev) => (speaker === "patient" ? { ...prev, patientGender: gender } : { ...prev, doctorGender: gender }));
         }
@@ -570,8 +547,16 @@ export default function Consultation() {
           await switchLanguage(speaker, named);
           return;
         }
+        const unclear = (confidence > 0 && confidence < 0.45) || text.trim().length < 2;
+        // Unclear while waiting for the doctor: most likely the user spoke. Ask the user (in their language) to say it again.
+        if (unclear && speaker === "doctor") {
+          const code = dataRef.current.patientLang ?? "hi";
+          const p = await prompt("clarify", code);
+          speakText(p.text, findLanguage(p.lang).speech, () => autoLoop.current && startCapture("patient"), "female", false, p.en);
+          return;
+        }
         // Not clear? Ask once, in the same language, then listen again.
-        if (((confidence > 0 && confidence < 0.45) || text.trim().length < 2) && !clarifiedOnce.current) {
+        if (unclear && !clarifiedOnce.current) {
           clarifiedOnce.current = true;
           const code = speaker === "patient" ? dataRef.current.patientLang ?? "hi" : dataRef.current.doctorLang ?? "en";
           const p = await prompt("clarify", code);
@@ -582,10 +567,19 @@ export default function Consultation() {
         await route(text, speaker);
       })
       .catch(() => {
+        if (myId !== captureId.current) return;
         session.current = null;
         setPhase("idle");
         setStatus("Ready");
+        if (discardNext.current) return;
+        // Nobody spoke: listen for the other person instead (up to 4 rounds, about a minute), then pause.
+        emptyRounds.current += 1;
+        if (autoLoop.current && !ended.current && emptyRounds.current < 4) {
+          setTimeout(() => autoLoop.current && !session.current && startCapture(other(speaker)), 300);
+          return;
+        }
         autoLoop.current = false;
+        emptyRounds.current = 0;
         setNote(bi("noSpeech", dataRef.current.patientLang ?? "hi").en);
       });
   }
@@ -611,6 +605,74 @@ export default function Consultation() {
     speakText(p.text, findLanguage(p.lang).speech, () => autoLoop.current && startCapture(speaker), "female", false, p.en);
   }
 
+  // ---------- Detect the user's language (when the consultation was opened directly) ----------
+  const needsLanguage = data.langConfirmed === false;
+
+  async function detectUserLanguage() {
+    warmUpDetector();
+    setNote("");
+    const p = await prompt("whichLanguage", "en");
+    speakText(p.text, "en-IN", () => {
+      const myId = ++captureId.current;
+      const s = captureSpeech("hi-IN", (h) => setWords(h), { onHint: setHint, silenceMs: 3000, noSpeechMs: 20000, hintAfterMs: 2000 });
+      session.current = s;
+      setPhase("listening");
+      s.result
+        .then(async ({ text }) => {
+          if (myId !== captureId.current) return;
+          session.current = null;
+          setPhase("idle");
+          const named = languageFromWords(text);
+          const found = named ? { code: named } : await detectLanguage(text);
+          if (!found.code || found.code === "unsupported") {
+            setNote(found.code === "unsupported"
+              ? "This language isn't supported yet. Choose a supported language below."
+              : "I couldn't detect the language. Say it again or choose a language below.");
+            return;
+          }
+          setUserLanguage(found.code);
+        })
+        .catch(() => {
+          if (myId !== captureId.current) return;
+          session.current = null;
+          setPhase("idle");
+          setNote("I didn't hear the language. Tap it below, or tap 🎤 and say it again.");
+        });
+    }, "female");
+  }
+
+  function setUserLanguage(code: string) {
+    const lang = findLanguage(code);
+    setData((prev) => ({ ...prev, patientLang: lang.code, patientLanguage: lang.name, langConfirmed: true }));
+    dataRef.current = { ...dataRef.current, patientLang: lang.code, patientLanguage: lang.name, langConfirmed: true };
+    try { localStorage.setItem("vanisetu.lang", lang.code); } catch { /* ignore */ }
+    warmAll();
+    addTurns([sys(`User language set to ${lang.name} (${lang.native}).`)]);
+    // Invite the user in their language, then listen hands-free.
+    const t = bi("tellDoctor", lang.code);
+    autoLoop.current = true;
+    speakText(t.native || t.en, lang.speech, () => autoLoop.current && startCapture("patient"), "female", false, t.en);
+  }
+
+  useEffect(() => {
+    if (!canListen()) return;
+    if (needsLanguage) {
+      const t = setTimeout(() => void detectUserLanguage(), 600);
+      return () => clearTimeout(t);
+    }
+    // Language known and nothing said yet: start listening automatically (hands-free by default).
+    if (dataRef.current.turns.length === 0) {
+      const t = setTimeout(() => {
+        if (session.current || sampleRunning.current) return;
+        const code = dataRef.current.patientLang ?? "hi";
+        const invite = bi("tellDoctor", code);
+        autoLoop.current = true;
+        speakText(invite.native || invite.en, findLanguage(code).speech, () => autoLoop.current && !session.current && startCapture("patient"), "female", false, invite.en);
+      }, 700);
+      return () => clearTimeout(t);
+    }
+  }, []);
+
   function micButton() {
     if (phase === "listening") {
       session.current?.stop(); // finish now and translate
@@ -621,6 +683,7 @@ export default function Consultation() {
   }
 
   function stopListening() {
+    captureId.current += 1;
     autoLoop.current = false;
     discardNext.current = true;
     session.current?.stop();
@@ -709,7 +772,7 @@ export default function Consultation() {
       const translation = await translateText(original, from, to);
       addTurns(
         [
-          { speaker: "doctor", original, translation, sourceLanguage: from, confirmed: true, live: true, confirmedAs: facts.map((f) => f.split(": ")[1]).join(", "), time: nowTime() },
+          { speaker: "doctor", original, translation, confirmed: true, live: true, confirmedAs: facts.map((f) => f.split(": ")[1]).join(", "), time: nowTime() },
           sys(`Confirmed by the doctor: ${facts.join(", ")}`),
         ],
         { instructions: [translation], expectedUnderstanding: "live", liveFacts: facts, teachBack: { ...dataRef.current.teachBack, expected: facts.filter((f) => !f.startsWith("time:")).map((f) => f.split(": ")[1]).join(", ") } }
@@ -743,13 +806,6 @@ export default function Consultation() {
     });
   }
   const speakerLang = turn === "patient" ? patient : doctor;
-  const speakerName = turn === "patient" ? pName : dName;
-  const speakerRole = turn === "patient" ? "USER" : "DOCTOR";
-  const handoffLabel = phase === "listening"
-    ? "NOW LISTENING FOR"
-    : autoLoop.current
-      ? "NEXT SPEAKER"
-      : "READY FOR";
 
   return (
     <PageShell title="Consultation" back="/" step={data.instructions.length ? 2 : pending ? 1 : 0}>
@@ -804,9 +860,6 @@ export default function Consultation() {
             <div key={index} className={`rounded-2xl p-3 w-[90%] ${line.speaker === "patient" ? "bg-slate-100 self-start" : "bg-teal-50 self-end"}`}>
               <p className="text-xs font-semibold text-slate-600">
                 {line.speaker === "patient" ? `🧑 ${pName} (user)` : `🩺 ${dName} (doctor)`} · said
-                {line.sourceLanguage && line.sourceLanguage !== (line.speaker === "patient" ? patient.code : doctor.code)
-                  ? ` · detected ${findLanguage(line.sourceLanguage).name}`
-                  : ""}
               </p>
               <p className="text-sm text-slate-600">{line.original}</p>
               {line.confirmedAs && <p className="mt-1 text-xs font-semibold text-orange-800">Doctor confirmed: {line.confirmedAs}</p>}
@@ -817,12 +870,6 @@ export default function Consultation() {
                     {line.confirmed ? " (confirmed)" : ""}
                   </p>
                   <p className="text-lg font-semibold text-blue-900">{line.translation}</p>
-                </>
-              )}
-              {line.patientTranslation && (
-                <>
-                  <p className="mt-2 text-xs text-teal-800">Also for you in {patient.name}</p>
-                  <p className="text-lg font-semibold text-teal-900">{line.patientTranslation}</p>
                 </>
               )}
             </div>
@@ -859,38 +906,70 @@ export default function Consultation() {
         </button>
       )}
 
-      {/* Voice: one big button, hands-free after the first tap */}
-      {canListen() ? (
-        <div className="card flex flex-col gap-3 items-center text-center">
-          <div
-            className={`w-full rounded-2xl border-2 p-4 text-left ${turn === "patient" ? "border-blue-300 bg-blue-50 text-blue-950" : "border-teal-300 bg-teal-50 text-teal-950"}`}
-            aria-live="polite"
-          >
-            <p className="text-xs font-bold tracking-wider">{handoffLabel}</p>
-            <p className="mt-1 text-xl font-extrabold">
-              {turn === "patient" ? "🧑" : "🩺"} {speakerRole}'S TURN
-            </p>
-            <p className="text-sm font-semibold">{speakerName} · {speakerLang.name} ({speakerLang.native})</p>
+      {needsLanguage && (
+        <div className="card flex flex-col gap-3 text-center">
+          <p className="text-2xl font-bold text-blue-900">Which language does the user speak?</p>
+          <p className="text-slate-700">User: say your language – for example “Kannada”, “Tamil”, “Hindi”. VANISETU will start in that language.</p>
+          {phase === "listening" ? (
+            <p className="rounded-xl bg-teal-50 p-3 text-lg font-semibold text-teal-800" aria-live="polite">🎤 Listening… {words || hint || "say your language"}</p>
+          ) : (
+            canListen() && (
+              <button onClick={() => void detectUserLanguage()} className="mic-btn min-h-[64px] rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 text-xl font-bold text-white">🎤 User: say your language</button>
+            )
+          )}
+          <p className="text-sm text-slate-600">Or choose the language below:</p>
+          <div className="grid grid-cols-2 gap-2">
+            {LANGUAGES.map((l) => (
+              <button key={l.code} onClick={() => { captureId.current += 1; session.current?.stop(); session.current = null; setPhase("idle"); setUserLanguage(l.code); }}
+                className="min-h-[48px] rounded-xl border-2 border-teal-600 bg-white px-2 text-sm font-semibold text-teal-800">
+                {l.native} · {l.name}
+              </button>
+            ))}
           </div>
+        </div>
+      )}
+
+      {/* Voice: one big button, hands-free after the first tap */}
+      {needsLanguage ? null : canListen() ? (
+        <div className="card flex flex-col gap-3 items-center text-center">
           {/* One-tap language switch: the microphone can only listen in one language at a time */}
-          <label className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
-            <span className="font-semibold text-slate-700">User speaks</span>
-            <select
-              aria-label="User language"
-              value={patient.code}
-              onChange={(e) => {
-                const lang = findLanguage(e.target.value);
-                if (session.current) stopListening();
-                setData((prev) => ({ ...prev, patientLang: lang.code, patientLanguage: lang.name }));
-                dataRef.current = { ...dataRef.current, patientLang: lang.code, patientLanguage: lang.name };
-                try { localStorage.setItem("vanisetu.lang", lang.code); } catch { /* ignore */ }
-                warmAll();
-              }}
-              className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2"
-            >
-              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.native} · {l.name}</option>)}
-            </select>
-          </label>
+          <div className="flex w-full flex-col gap-2">
+            <label className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+              <span className="font-semibold text-slate-700">User speaks</span>
+              <select
+                aria-label="User language"
+                value={patient.code}
+                onChange={(e) => {
+                  const lang = findLanguage(e.target.value);
+                  if (session.current) stopListening();
+                  setData((prev) => ({ ...prev, patientLang: lang.code, patientLanguage: lang.name }));
+                  dataRef.current = { ...dataRef.current, patientLang: lang.code, patientLanguage: lang.name };
+                  try { localStorage.setItem("vanisetu.lang", lang.code); } catch { /* ignore */ }
+                  warmAll();
+                }}
+                className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2"
+              >
+                {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.native} · {l.name}</option>)}
+              </select>
+            </label>
+            <label className="flex w-full items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm">
+              <span className="font-semibold text-slate-700">Doctor speaks</span>
+              <select
+                aria-label="Doctor language"
+                value={doctor.code}
+                onChange={(e) => {
+                  const lang = findLanguage(e.target.value);
+                  if (session.current) stopListening();
+                  setData((prev) => ({ ...prev, doctorLang: lang.code, doctorLanguage: lang.name }));
+                  dataRef.current = { ...dataRef.current, doctorLang: lang.code, doctorLanguage: lang.name };
+                  warmAll();
+                }}
+                className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2"
+              >
+                {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.native} · {l.name}</option>)}
+              </select>
+            </label>
+          </div>
           {(() => {
             const pl = patient.code;
             const speak = bi("speakIn", pl);
@@ -937,12 +1016,24 @@ export default function Consultation() {
                   )}
                 </button>
                 {phase === "listening" && (
+                  <div className="flex w-full gap-2">
+                    <button onClick={() => { captureId.current += 1; session.current?.stop(); session.current = null; autoLoop.current = true; setTimeout(() => startCapture("patient"), 250); }}
+                      className={`flex-1 min-h-[44px] rounded-2xl border-2 font-semibold ${turn === "patient" ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-300 text-slate-700"}`}>
+                      🧑 {pName} speaks
+                    </button>
+                    <button onClick={() => { captureId.current += 1; session.current?.stop(); session.current = null; autoLoop.current = true; setTimeout(() => startCapture("doctor"), 250); }}
+                      className={`flex-1 min-h-[44px] rounded-2xl border-2 font-semibold ${turn === "doctor" ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 text-slate-700"}`}>
+                      🩺 Doctor speaks
+                    </button>
+                  </div>
+                )}
+                {phase === "listening" && (
                   <button onClick={stopListening} className="min-h-[44px] w-full rounded-2xl border-2 border-red-300 text-red-700 font-semibold">
                     ■ {stop.en}{stop.native ? ` · ${stop.native}` : ""}
                   </button>
                 )}
                 <p className="text-xs text-slate-500">
-                  After 7 seconds without speech, VANISETU translates by itself and then listens to the other person. Say “end” when the conversation is over.
+                  After either person stops talking for 7 seconds, VANISETU translates by itself and then listens for the next person. If nobody speaks, it switches between the user and the doctor by itself. Say “end” when the conversation is over.
                 </p>
               </>
             );
@@ -986,7 +1077,7 @@ export default function Consultation() {
         disabled={data.instructions.length === 0}
         className="min-h-[56px] w-full rounded-2xl bg-orange-600 text-white text-lg font-semibold hover:bg-orange-700 disabled:opacity-40"
       >
-        Verify Understanding
+        {bi("verify", patient.code).native ? <>{bi("verify", patient.code).native}<span className="block text-sm font-medium">Verify Understanding</span></> : "Verify Understanding"}
       </button>
 
       {live && patient.code !== doctor.code && (() => {
@@ -1014,6 +1105,7 @@ export default function Consultation() {
       })()}
 
       {/* Sample consultation: about 2 minutes, in the languages chosen for this conversation */}
+      {!needsLanguage && (
       <div className="rounded-2xl border-2 border-dashed border-yellow-500 bg-yellow-50 p-3 flex flex-col gap-2">
         <p className="text-xs font-bold text-yellow-900">🏥 TRY A SAMPLE CONSULTATION · about 2 minutes</p>
         <p className="text-xs text-yellow-900">The doctor's lines are a scripted example of what a doctor might say – VANISETU never gives advice, it only translates and checks understanding. A complete fever consultation in {patient.name} and {doctor.name}. Order of every exchange: <b>user speaks → VANISETU translates → doctor speaks → VANISETU translates</b>. Ends with the understanding check and summary.</p>
@@ -1021,7 +1113,7 @@ export default function Consultation() {
           <p className="rounded-xl bg-white p-2 text-base font-semibold text-blue-900" aria-live="polite">Now: {sampleStage}</p>
         )}
         {sampleState === "off" || sampleState === "preparing" ? (
-          <button onClick={() => void playSample()} disabled={sampleState === "preparing" || phase !== "idle"}
+          <button onClick={() => void playSample()} disabled={sampleState === "preparing"}
             className="min-h-[48px] rounded-2xl border-2 border-yellow-600 bg-white font-semibold text-yellow-900 disabled:opacity-50">
             {sampleState === "off" ? "▶ Play sample consultation" : `Preparing ${patient.name} ↔ ${doctor.name}…`}
           </button>
@@ -1037,9 +1129,11 @@ export default function Consultation() {
         )}
       </div>
 
+      )}
+
       {data.turns.length > 0 && (
         <button onClick={() => void endSession()} className="min-h-[48px] w-full rounded-2xl border-2 border-slate-500 text-slate-700 font-semibold">
-          End conversation
+          {bi("endConv", patient.code).native ? `${bi("endConv", patient.code).native} · End conversation` : "End conversation"}
         </button>
       )}
 

@@ -18,16 +18,6 @@ export default function TeachBack() {
     const open = getCurrent();
     if (open && open.expectedUnderstanding) return false;
     let latest = listConsultations().find((c) => c.expectedUnderstanding && c.instructions.length > 0);
-    // Fresh browser (e.g. a judge opening /teachback directly): load the sample conversations first.
-    if (!latest) {
-      let seeded = true;
-      try { seeded = localStorage.getItem("vanisetu.samplesSeeded") === "1"; } catch { /* ignore */ }
-      if (!seeded) {
-        addSamples(sampleConsultations());
-        try { localStorage.setItem("vanisetu.samplesSeeded", "1"); } catch { /* ignore */ }
-        latest = listConsultations().find((c) => c.expectedUnderstanding && c.instructions.length > 0);
-      }
-    }
     if (!latest) return false;
     setCurrent({ ...latest, savedId: latest.id });
     return true;
@@ -46,8 +36,18 @@ export default function TeachBack() {
   if (!current || !current.expectedUnderstanding) {
     return (
       <PageShell title="Teach-back" back="/consult" backLabel="Back to Consultation">
-        <p className="text-slate-700">There is no confirmed instruction yet. Finish the safety check in the consultation first.</p>
+        <p className="text-slate-700">There is no confirmed instruction yet. Finish the doctor check in a consultation first.</p>
         <Link to="/consult" className="text-teal-700 underline">Go to Consultation</Link>
+        <button
+          onClick={() => {
+            addSamples(sampleConsultations());
+            const latest = listConsultations().find((c) => c.expectedUnderstanding && c.instructions.length > 0);
+            if (latest) { setCurrent({ ...latest, savedId: latest.id }); window.location.reload(); }
+          }}
+          className="min-h-[48px] rounded-2xl border-2 border-dashed border-yellow-500 bg-yellow-50 font-semibold text-yellow-900"
+        >
+          Add sample conversations to try it
+        </button>
       </PageShell>
     );
   }

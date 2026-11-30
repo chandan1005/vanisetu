@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import PageShell from "../components/PageShell";
 import { clearCurrent, deleteConsultation, getCurrent, setCurrent, upsertConsultation } from "../storage";
@@ -14,17 +14,14 @@ import { nativeSummary } from "../summaryText";
 
 export default function Summary() {
   const navigate = useNavigate();
-  const [saved, setSaved] = useState<Consultation | null>(() => getCurrent());
-  const saveStarted = useRef(false);
-
-  // Save in an effect, guarded because StrictMode re-runs mount effects in development.
-  useEffect(() => {
-    if (!saved || saveStarted.current) return;
-    saveStarted.current = true;
-    const stored = upsertConsultation(saved);
-    setCurrent({ ...saved, savedId: stored.id });
-    setSaved(stored);
-  }, [saved]);
+  // Saved automatically as soon as the summary opens (and updated if the doctor comes back to it).
+  const [saved] = useState<Consultation | null>(() => {
+    const c = getCurrent();
+    if (!c) return null;
+    const stored = upsertConsultation(c);
+    setCurrent({ ...c, savedId: stored.id });
+    return stored;
+  });
 
   // A short summary in the user's own language, read aloud on request.
   const [userSummary, setUserSummary] = useState<string>("");
@@ -93,15 +90,7 @@ export default function Summary() {
                   {userLines.map((t, i) => (
                     <li key={i} className="rounded-xl bg-white p-2">
                       <span className="text-teal-900">{t.original}</span>
-                      {t.sourceLanguage && t.sourceLanguage !== userLang.code && (
-                        <span className="block text-xs text-slate-500">Detected: {findLanguage(t.sourceLanguage).name}</span>
-                      )}
-                      {t.translation && (
-                        <span className="block text-xs text-slate-500">For doctor ({saved.doctorLanguage}): {t.translation}</span>
-                      )}
-                      {t.patientTranslation && (
-                        <span className="block text-xs text-teal-800">For you ({userLang.name}): {t.patientTranslation}</span>
-                      )}
+                      {t.translation && t.translation !== t.original && <span className="block text-xs text-slate-500">{t.translation}</span>}
                     </li>
                   ))}
                 </ul>

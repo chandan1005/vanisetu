@@ -2,6 +2,7 @@
 import { extractFacts, compareFacts, expandAbbreviations, urgentWords, isOnlyYes } from "./src/safety";
 import { factsFor } from "./src/mockAI";
 import { matchUtterance, needsClarification, checkTeachBack, translateToPatient, reExplain, hasKey } from "./src/mockAI";
+import { speakerForDetectedLanguage } from "./src/detector";
 
 const checks: [string, boolean][] = [
   ["matchUtterance flags dose", matchUtterance("Take two tablets after food").flags.includes("dose")],
@@ -16,6 +17,11 @@ const checks: [string, boolean][] = [
   ["strict: full answer understood", compareFacts(factsFor("1 tablet, two times a day (after food)"), extractFacts("One tablet in the morning and one at night, after food")).status === "Understood"],
   ["strict: wrong dose caught", compareFacts(factsFor("1 tablet, two times a day (after food)"), extractFacts("2 tablets morning and night after food")).status === "Mismatch"],
   ["yes alone rejected", isOnlyYes("haan") && isOnlyYes("हाँ जी") && isOnlyYes("Yes.") && !isOnlyYes("yes, one tablet twice a day")],
+  ["English routes to doctor without detector confidence", speakerForDetectedLanguage("en", false) === "doctor"],
+  ["detected non-English routes to user", speakerForDetectedLanguage("kn", true) === "patient"],
+  ["uncertain language keeps current speaker", speakerForDetectedLanguage("hi", false) === null],
+  ["selected doctor language routes to doctor", speakerForDetectedLanguage("hi", true, "hi", "kn") === "doctor"],
+  ["selected user language routes to user", speakerForDetectedLanguage("kn", true, "en", "kn") === "patient"],
   ["urgent: stroke signs", urgentWords("sudden severe headache and blurred vision").length === 2],
   ["abbreviation BD expanded", expandAbbreviations("Paracetamol 1 tablet BD for 3 days") === "Paracetamol 1 tablet twice a day for 3 days"],
   ["insulin units detected", extractFacts("insulin 10 units before meals").includes("dose: 10 units")],

@@ -192,5 +192,18 @@ Voice consultation prototype: patient and doctor speak different languages; conf
 - [x] Decided NOT to add the unofficial Google translate_tts audio endpoint (undocumented, may be blocked, would send patient words to a third party)
 - FEATURE FREEZE: only bug fixes from here
 
+## Voice flow fixes + icon (30 Nov)
+- [x] Saying "start" in Kannada (ಶುರು / ಸ್ಟಾರ್ಟ್ / ಪ್ರಾರಂಭ…) and in every language now starts; if not understood, VANISETU asks once more
+- [x] Hands-free loop: if nobody speaks for ~12 s it listens for the other person (user ↔ doctor), up to ~1 minute; unclear speech while waiting for the doctor → asks the user to repeat in their language; "🧑 User speaks / 🩺 Doctor speaks" buttons while listening
+- [x] My Conversations starts empty; "Add sample conversations" adds them on request (teach-back offers the same button)
+- [x] Opening Consult directly: user says their language → "Doctor, the user's language seems to be Kannada. Is that right?" → yes/no by voice or tap
+- [x] New VANISETU icon (two speech bubbles joined by a bridge) as favicon, app icon, header and home logo
+
+## Responsive + bilingual + hands-free by default (30 Nov)
+- [x] Responsive layout: phone = app (top bar + bottom nav); tablet/laptop = website (header with Home · Consult · My Conversations, wide content)
+- [x] Home step 2 and key consultation buttons in the chosen language + English (ಪ್ರಾರಂಭಿಸೋಣವೇ? / Shall we start?)
+- [x] "Start" understood loosely: start conversation, ಸ್ಟಾರ್ಟ್ ಕಾನ್ವರ್ಸೇಷನ್, ಸಮಾಲೋಚನೆ ಶುರು ಮಾಡಿ, स्टार्ट करो…
+- [x] Consultation starts listening automatically (invites the user in their language); sample consultation takes over from live listening
+
 ## Last session
 Added language picker, live on-device translation, live safety check and live teach-back, Wispr Flow docs. Scripted and live flows tested end to end.
