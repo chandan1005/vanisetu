@@ -24,21 +24,24 @@ Without Docker: `cd frontend && npm install && npm run dev` (opens on port 5173)
 
 **Browsers:** best in **Google Chrome or Microsoft Edge** (voice input and on-device translation are built into Chromium). In other browsers typing and the sample consultation still work. For the most natural Indian voices, use **Edge** (free Microsoft "Natural" voices: Sapna – Kannada, Shruti – Telugu, Pallavi – Tamil, Swara – Hindi…).
 
+**Layout:** on phones VANISETU keeps a compact, app-like screen with bottom navigation; on desktop it expands into a wider web layout with navigation in the header.
+
 ## 2-minute tour for judges
 
 1. Open the app. Tap once if asked ("Tap anywhere to start") – browsers need one touch before sound.
 2. Say your language ("Kannada") or tap **ನಮಸ್ಕಾರ** → **Start Consultation**.
 3. Tap **▶ Play sample consultation**: a full fever consultation in Kannada ↔ English. The **"Now:"** caption shows every step: user speaks → VANISETU translates → doctor speaks → VANISETU translates → doctor confirms doses → user repeats back → ✅ verified → summary in Kannada.
 4. Open **My Conversations**: six sample conversations show every outcome – understood, needed re-explaining, insulin "10 ml vs 10 units" (high risk), not checked, urgent chest pain.
-5. Try it live: tap **🎤 Speak in Kannada**, speak, pause ~6 s – it translates and then listens to the doctor.
+5. Try it live: tap **🎤 Speak in Kannada**, speak, pause ~7 s – it translates and then listens to the doctor.
 
 ## How it works
 
 | Step | What happens |
 |---|---|
 | **Welcome** | One short spoken welcome; the user says their language (even "Canada" is understood as Kannada) or taps it. Then: start a consultation or open previous conversations. |
-| **Hands-free conversation** | One tap starts a loop: listen in the user's language → after ~6 s of silence translate and read aloud for the doctor → listen to the doctor → translate and read aloud for the user. Screen text is shown in English **and** the user's language. |
-| **Who and which language** | The doctor's language = doctor, the user's language = user. Saying another language's name ("Telugu") switches; typed text in another script switches automatically. A one-tap "User speaks" selector is always on the card. |
+| **Hands-free conversation** | One tap starts a loop: listen in the user's language → after ~7 s of silence translate and read aloud for the doctor → listen to the doctor → translate and read aloud for the user. Screen text is shown in English **and** the user's language. |
+| **Speaker handoff** | A clear cue shows whether VANISETU is listening for the user or doctor, with the expected language; turns continue automatically. |
+| **Who and which language** | The doctor's language = doctor, the user's chosen language stays the user's language. If a user's sentence is confidently detected in another supported language, VANISETU translates it for the doctor and also shows a copy in the user's chosen language. Saying another language's name ("Telugu") or using the one-tap "User speaks" selector changes the preferred language. |
 | **Asks only when needed** | If speech was unclear, it asks once in the same language to repeat. |
 | **Doctor check** | Any instruction with a dose, frequency, food timing, duration or warning pauses for the doctor to confirm ("1 tablet, 2 times a day, after food, 5 days") before the patient hears it. The translation is checked back into English so numbers can't change silently. Shorthand like BD/TDS is spelled out. |
 | **Verify understanding (teach-back)** | The user repeats the instruction in their own words, in any language. Every detail must be there; "yes/haan" alone never counts; after 3 tries it suggests an interpreter. |
